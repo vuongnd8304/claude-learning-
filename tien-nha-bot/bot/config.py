@@ -29,6 +29,7 @@ def load_config() -> Config:
         gemini_api_key=os.getenv("GEMINI_API_KEY", "").strip(),
         group_id=int(os.getenv("GROUP_ID") or 0),
         admin_id=int(os.getenv("ADMIN_ID") or 0),
-        gemini_model=os.getenv("GEMINI_MODEL") or "gemini-flash-latest",
+        # Thử lần lượt; model đầu lỗi/quá tải thì dùng model sau. Xem tên model hợp lệ trong Google AI Studio.
+        gemini_model=os.getenv("GEMINI_MODEL") or "gemini-3.5-flash-lite,gemini-3.8-flash",
         data_dir=data_dir,
     )
