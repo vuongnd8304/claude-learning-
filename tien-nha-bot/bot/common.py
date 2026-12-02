@@ -17,6 +17,7 @@ Ctx = ContextTypes.DEFAULT_TYPE
 
 # Callback data: nút trong luồng "{flow}:{owner_id}:{action}"; nút trên tin đã lưu "e:date:{id}", "e:del:{id}".
 FLOW_BUTTON = r"^(chi|tra):"
+JUMP_TTL = 30  # giây giữ nút "Mở chat với bot" trong nhóm
 
 
 def deps(context: Ctx) -> tuple[Config, Db]:
@@ -138,11 +139,29 @@ async def open_private(update: Update, context: Ctx, flow: str, payer: Member, t
             reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("Ghi trong chat riêng", url=url)]]),
         )
         return False
+    # Telegram không cho bot tự chuyển màn hình: để một nút mở chat riêng, tự xoá sau JUMP_TTL giây.
+    try:
+        jump = await msg.reply_text(
+            "Đã nhắn riêng cho bạn 👇",
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton(
+                "👉 Mở chat với bot", url=f"https://t.me/{context.bot.username}")]]),
+        )
+        context.job_queue.run_once(_delete_message, JUMP_TTL, data=(jump.chat_id, jump.message_id))
+    except TelegramError:
+        log.warning("Không gửi được nút mở chat riêng")
     try:
         await msg.delete()
     except TelegramError:
         pass  # bot không có quyền xoá tin trong nhóm: để nguyên
     return True
+
+
+async def _delete_message(context: Ctx) -> None:
+    chat_id, message_id = context.job.data
+    try:
+        await context.bot.delete_message(chat_id, message_id)
+    except TelegramError:
+        pass  # tin đã bị xoá tay hoặc quá hạn xoá: bỏ qua
 
 
 async def owner_guard(update: Update, context: Ctx) -> None:
