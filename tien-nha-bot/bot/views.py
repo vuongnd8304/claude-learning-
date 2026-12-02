@@ -20,7 +20,12 @@ async def cmd_id(update: Update, context: Ctx) -> None:
 
 
 async def cmd_start(update: Update, context: Ctx) -> None:
-    await update.effective_message.reply_text("Sao lưu hằng tuần sẽ gửi vào đây.")
+    cfg, _ = deps(context)
+    lines = ["Đã kết nối với bot. Ghi chi tiêu ngay tại đây: /chi, /tra, /sodu, /baocao.",
+             "Kết quả sẽ được gửi vào nhóm. Nếu chưa đăng ký, gõ /join trong nhóm trước."]
+    if update.effective_user.id == cfg.admin_id:
+        lines.append("Bạn là admin: file sao lưu hằng tuần sẽ gửi vào đây.")
+    await update.effective_message.reply_text("\n".join(lines))
 
 
 async def cmd_join(update: Update, context: Ctx) -> None:

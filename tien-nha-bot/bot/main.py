@@ -11,7 +11,7 @@ from .common import FLOW_BUTTON, owner_guard, stale_button
 from .config import Config, load_config
 from .dates import VN
 from .db import Db
-from .tra import build_tra_handler
+from .tra import build_tra_handlers
 from .views import cmd_baocao, cmd_id, cmd_join, cmd_sodu, cmd_start, job_backup
 
 
@@ -30,15 +30,17 @@ def main() -> None:
     # Luồng theo dõi theo từng người (per_user), không theo từng tin: cố ý, bỏ cảnh báo per_message.
     filterwarnings("ignore", message=".*per_message.*", category=PTBUserWarning)
 
+    private = filters.ChatType.PRIVATE
     app.add_handler(CallbackQueryHandler(owner_guard, pattern=FLOW_BUTTON), group=-1)
     app.add_handlers([
         CommandHandler("id", cmd_id),
-        CommandHandler("start", cmd_start, filters.ChatType.PRIVATE & filters.User(user_id=cfg.admin_id or None)),
         CommandHandler("join", cmd_join, grp),
-        CommandHandler("sodu", cmd_sodu, grp),
-        CommandHandler("baocao", cmd_baocao, grp),
+        # /sodu, /baocao: trả lời ngay ở nơi gõ (nhóm hoặc chat riêng).
+        CommandHandler("sodu", cmd_sodu, grp | private),
+        CommandHandler("baocao", cmd_baocao, grp | private),
         *build_chi_handlers(grp),
-        build_tra_handler(grp),
+        *build_tra_handlers(grp),
+        CommandHandler("start", cmd_start, private),  # sau các luồng: /start chi|tra đã được luồng nhận
         CallbackQueryHandler(stale_button, pattern=FLOW_BUTTON),  # phải đứng cuối group 0
     ])
     if cfg.admin_id:

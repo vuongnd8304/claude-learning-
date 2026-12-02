@@ -42,9 +42,17 @@ async def require_member(update: Update, context: Ctx) -> Member | None:
 
 
 async def resolve_payer(update: Update, context: Ctx) -> Member | None:
-    """Người trả: mặc định/'me' là người gõ lệnh; '@abc' hoặc mention chọn từ gợi ý là người được ghi hộ."""
+    """Người trả: mặc định/'me' là người gõ lệnh; '@abc' hoặc mention chọn từ gợi ý là người được ghi hộ.
+
+    Mở từ nút "Ghi trong chat riêng" (/start chi hoặc /start chi_<id>): lấy người trả từ link."""
     _, db = deps(context)
     msg = update.effective_message
+    if msg.text.startswith("/start"):
+        _, _, uid = context.args[0].partition("_")
+        member = db.member(int(uid)) if uid else db.member(update.effective_user.id)
+        if not member:
+            await msg.reply_text("Không tìm thấy người trả trong danh sách, người đó cần gõ /join trong nhóm")
+        return member
     if not context.args or context.args[0].lower() == "me":
         return db.member(update.effective_user.id)
     member = None
@@ -90,15 +98,40 @@ def entry_keyboard(e: Entry) -> InlineKeyboardMarkup | None:
     return InlineKeyboardMarkup([buttons])
 
 
-async def post_entry(context: Ctx, entry: Entry, send) -> None:
-    """Đăng tóm tắt khoản vừa lưu. Sổ đã ghi rồi nên lỗi gửi chỉ log, không để luồng kẹt rồi bấm lại ghi trùng."""
-    _, db = deps(context)
+async def post_entry(context: Ctx, entry: Entry, confirm) -> None:
+    """Đăng kết quả vào nhóm (kèm nút Đổi ngày/Xoá), rồi báo lại trong chat riêng bằng `confirm(text)`.
+
+    Sổ đã ghi rồi nên lỗi gửi chỉ log, không để luồng kẹt rồi bấm lại ghi trùng."""
+    cfg, db = deps(context)
+    text = render_entry(entry, {m.user_id: m for m in db.members()})
     try:
-        msg = await send(render_entry(entry, {m.user_id: m for m in db.members()}), reply_markup=entry_keyboard(entry))
+        msg = await context.bot.send_message(cfg.group_id, text, reply_markup=entry_keyboard(entry))
+        db.set_message_id(entry.id, msg.message_id)
+        note = "Đã gửi vào nhóm."
     except TelegramError:
         log.exception("Không đăng được tin cho khoản %s", entry.id)
-        return
-    db.set_message_id(entry.id, msg.message_id)
+        note = "⚠ Đã lưu nhưng chưa gửi được vào nhóm (xem bằng /sodu)."
+    try:
+        await confirm(f"{text}\n\n{note}")
+    except TelegramError:
+        log.exception("Không báo được trong chat riêng cho khoản %s", entry.id)
+
+
+def private_redirect(flow: str):
+    """/chi, /tra gõ trong nhóm: trả nút mở chat riêng với bot để làm các bước ở đó."""
+    async def handler(update: Update, context: Ctx) -> None:
+        if not await require_member(update, context):
+            return
+        payer = await resolve_payer(update, context)
+        if not payer:
+            return
+        payload = flow if payer.user_id == update.effective_user.id else f"{flow}_{payer.user_id}"
+        url = f"https://t.me/{context.bot.username}?start={payload}"
+        await update.effective_message.reply_text(
+            "Bấm nút để ghi trong chat riêng với bot, kết quả sẽ gửi lại vào nhóm.",
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("Ghi trong chat riêng", url=url)]]),
+        )
+    return handler
 
 
 async def owner_guard(update: Update, context: Ctx) -> None:

@@ -1,8 +1,9 @@
 from telegram import Update
-from telegram.ext import CallbackQueryHandler, CommandHandler, ConversationHandler, MessageHandler, TypeHandler, filters
+from telegram.ext import (BaseHandler, CallbackQueryHandler, CommandHandler, ConversationHandler, MessageHandler,
+                          TypeHandler, filters)
 
-from .common import (Ctx, deps, end_flow, flow_action, flow_keyboard, post_entry, require_member,
-                     resolve_payer)
+from .common import (Ctx, deps, end_flow, flow_action, flow_keyboard, post_entry, private_redirect,
+                     require_member, resolve_payer)
 from .dates import month_label, parse_month, today_vn
 from .ledger import balances, settle
 from .money import fmt_full, parse_amount
@@ -105,18 +106,26 @@ async def _save(update: Update, context: Ctx, amount: int, send) -> int:
     return END
 
 
-def build_tra_handler(grp: filters.BaseFilter) -> ConversationHandler:
-    return ConversationHandler(
-        entry_points=[CommandHandler("tra", start, grp)],
-        states={
-            RECIPIENT: [CallbackQueryHandler(on_recipient, pattern=r"^tra:\d+:to:\d+$")],
-            MONTH: [CallbackQueryHandler(on_month, pattern=r"^tra:\d+:(m:\d{4}-\d{2}|other)$")],
-            MONTH_TEXT: [MessageHandler(TEXT, on_month_text)],
-            AMOUNT: [CallbackQueryHandler(on_amount_button, pattern=r"^tra:\d+:amt:\d+$"),
-                     MessageHandler(TEXT, on_amount_text)],
-            ConversationHandler.TIMEOUT: [TypeHandler(Update, end_flow("tra", "⏱ Đã huỷ /tra vì quá 10 phút"))],
-        },
-        fallbacks=[CommandHandler("huy", end_flow("tra", "Đã huỷ /tra"))],
-        conversation_timeout=600,
-        allow_reentry=True,  # gõ lại /tra giữa chừng thì bắt đầu lại, không im lặng
-    )
+def build_tra_handlers(grp: filters.BaseFilter) -> list[BaseHandler]:
+    private = filters.ChatType.PRIVATE
+    return [
+        # Gõ /tra trong nhóm -> nút mở chat riêng; các bước làm trong chat riêng, kết quả gửi lại nhóm.
+        CommandHandler("tra", private_redirect("tra"), grp),
+        ConversationHandler(
+            entry_points=[CommandHandler("tra", start, private),
+                          CommandHandler("start", start, private & filters.Regex(r"^/start tra(_\d+)?$"))],
+            states={
+                RECIPIENT: [CallbackQueryHandler(on_recipient, pattern=r"^tra:\d+:to:\d+$")],
+                MONTH: [CallbackQueryHandler(on_month, pattern=r"^tra:\d+:(m:\d{4}-\d{2}|other)$")],
+                MONTH_TEXT: [MessageHandler(TEXT, on_month_text)],
+                AMOUNT: [CallbackQueryHandler(on_amount_button, pattern=r"^tra:\d+:amt:\d+$"),
+                         MessageHandler(TEXT, on_amount_text)],
+                ConversationHandler.TIMEOUT: [
+                    TypeHandler(Update, end_flow("tra", "⏱ Đã huỷ /tra vì quá 10 phút")),
+                ],
+            },
+            fallbacks=[CommandHandler("huy", end_flow("tra", "Đã huỷ /tra"))],
+            conversation_timeout=600,
+            allow_reentry=True,  # gõ lại /tra giữa chừng thì bắt đầu lại, không im lặng
+        ),
+    ]

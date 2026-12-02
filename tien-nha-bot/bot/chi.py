@@ -7,7 +7,7 @@ from telegram.ext import (BaseHandler, CallbackQueryHandler, CommandHandler, Con
                           MessageHandler, TypeHandler, filters)
 
 from .common import (Ctx, can_modify, deps, end_flow, entry_keyboard, flow_action, flow_keyboard,
-                     post_entry, render_entry, require_member, resolve_payer)
+                     post_entry, private_redirect, render_entry, require_member, resolve_payer)
 from .dates import parse_day, today_vn
 from .models import CATEGORIES, Member
 from .money import fmt_full, parse_amount
@@ -134,9 +134,15 @@ async def date_start(update: Update, context: Ctx) -> int:
     if not can_modify(entry, query.from_user.id, cfg.admin_id):
         await query.answer("Chỉ người ghi, người trả hoặc admin đổi được")
         return END
-    await query.answer()
+    # Hỏi ngày mới trong chat riêng để nhóm chỉ thấy kết quả.
+    text = render_entry(entry, {m.user_id: m for m in db.members()})
+    try:
+        await context.bot.send_message(query.from_user.id, f"{text}\n\nGõ ngày mới (dd/mm), /huy để bỏ")
+    except TelegramError:
+        await query.answer("Mở chat riêng với bot, bấm Start, rồi bấm lại Đổi ngày", show_alert=True)
+        return END
+    await query.answer("Bot đã nhắn riêng cho bạn")
     context.user_data["date_entry"] = entry.id
-    await query.message.reply_text("Gõ ngày mới (dd/mm)")
     return WAIT_DAY
 
 
@@ -146,16 +152,16 @@ async def date_text(update: Update, context: Ctx) -> int:
     if not day:
         await msg.reply_text("Ngày không hợp lệ hoặc ở tương lai, gõ lại (dd/mm)")
         return WAIT_DAY
-    _, db = deps(context)
+    cfg, db = deps(context)
     entry = db.change_day(context.user_data.pop("date_entry"), day)
+    text = render_entry(entry, {m.user_id: m for m in db.members()})
     try:
         await context.bot.edit_message_text(
-            render_entry(entry, {m.user_id: m for m in db.members()}),
-            chat_id=msg.chat_id, message_id=entry.message_id, reply_markup=entry_keyboard(entry),
+            text, chat_id=cfg.group_id, message_id=entry.message_id, reply_markup=entry_keyboard(entry),
         )
     except TelegramError:
         pass  # sổ đã cập nhật; tin cũ không sửa được (cùng ngày cũ, mất message_id, lỗi mạng) thì bỏ qua
-    await msg.reply_text("Đã đổi ngày")
+    await msg.reply_text(f"{text}\n\nĐã đổi ngày, tin trong nhóm đã cập nhật.")
     return END
 
 
@@ -175,9 +181,13 @@ async def on_delete(update: Update, context: Ctx) -> None:
 
 
 def build_chi_handlers(grp: filters.BaseFilter) -> list[BaseHandler]:
+    private = filters.ChatType.PRIVATE
     return [
+        # Gõ /chi trong nhóm -> nút mở chat riêng; các bước làm trong chat riêng, kết quả gửi lại nhóm.
+        CommandHandler("chi", private_redirect("chi"), grp),
         ConversationHandler(
-            entry_points=[CommandHandler("chi", start, grp)],
+            entry_points=[CommandHandler("chi", start, private),
+                          CommandHandler("start", start, private & filters.Regex(r"^/start chi(_\d+)?$"))],
             states={
                 AMOUNT: [MessageHandler(filters.PHOTO, on_photo), MessageHandler(TEXT, on_text)],
                 CONFIRM: [CallbackQueryHandler(on_confirm, pattern=r"^chi:\d+:(ok|edit)$"),
@@ -194,8 +204,9 @@ def build_chi_handlers(grp: filters.BaseFilter) -> list[BaseHandler]:
         ),
         ConversationHandler(
             entry_points=[CallbackQueryHandler(date_start, pattern=r"^e:date:\d+$")],
-            states={WAIT_DAY: [MessageHandler(TEXT, date_text)]},
-            fallbacks=[CommandHandler("huy", end_flow("date_entry", "Đã huỷ đổi ngày"))],
+            states={WAIT_DAY: [MessageHandler(TEXT & private, date_text)]},
+            fallbacks=[CommandHandler("huy", end_flow("date_entry", "Đã huỷ đổi ngày"), private)],
+            per_chat=False,  # bấm nút trong nhóm, gõ ngày trong chat riêng: theo dõi theo người
             conversation_timeout=600,
             allow_reentry=True,  # bấm lại Đổi ngày khi đang chờ thì bắt đầu lại, không im lặng
         ),
