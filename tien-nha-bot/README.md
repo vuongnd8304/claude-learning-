@@ -52,7 +52,10 @@ copy .env.example .env          # Linux/macOS: cp .env.example .env
 
 ## 4. Chạy 24/7 trên máy chủ
 
-Dùng VPS thuê hoặc Oracle Cloud Always Free, cài **Ubuntu 24.04**. SSH vào rồi chạy từng dòng:
+Dùng VPS thuê hoặc Oracle Cloud Always Free, cài **Ubuntu 24.04**.
+Chưa có máy chủ? Làm theo [ORACLE.md](ORACLE.md) để tạo máy miễn phí trên Oracle.
+
+SSH vào rồi chạy từng dòng:
 
 ```bash
 sudo apt update && sudo apt install -y python3-venv git
