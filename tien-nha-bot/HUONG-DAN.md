@@ -136,7 +136,29 @@ Nhóm chỉ nhận **một tin kết quả**.
 1. Gõ `/join` trong nhóm (bot đáp "Đã đăng ký …"). Ai chưa join sẽ không có tên trong danh sách chia.
 2. Bấm vào tên bot → **Send message** → bấm **Start**. Thiếu bước này bot không nhắn riêng được cho bạn.
 
-### Ghi khoản chi — `/chi`
+### Ghi nhanh một dòng (không cần bấm nút)
+
+```
+/chi [người trả] <số tiền> <loại> [người cùng dùng]
+```
+
+| Gõ | Nghĩa |
+|---|---|
+| `/chi 160k tienan` | Mình trả 160k tiền ăn, **cả nhà** cùng dùng |
+| `/chi me 160k tienan @lan@minh` | Mình trả, chia cho **mình + Lan + Minh** |
+| `/chi @lan 500k diennuoc` | Lan trả (mình ghi hộ) 500k điện nước, cả nhà |
+| `/chi @lan 90k an @minh` | Lan trả, chia cho **Lan + Minh** |
+
+- Người trả: bỏ trống hoặc `me` = mình; `@tên` = ghi hộ người đó. Người trả luôn được tính vào phần chia.
+- Loại (gõ không dấu, có/không chữ `tien`): `an`, `nha`, `quy`, `diennuoc` (hoặc `dien`, `nuoc`), `khac`.
+- Người cùng dùng: `@a@b@c` hoặc `@a @b @c`. Người không có username: gõ `@` rồi chọn tên trong gợi ý.
+  Bỏ trống = cả nhà.
+- Gõ trong nhóm hay chat riêng đều được; kết quả lên nhóm ngay, tin lệnh tự xoá (nếu bot có quyền xoá tin).
+- Sai thì bấm **Xoá** trên tin kết quả rồi ghi lại.
+
+### Ghi khoản chi từng bước — `/chi`
+
+Dùng khi muốn **gửi ảnh hoá đơn** hoặc chọn người bằng nút.
 
 1. Gõ `/chi` **trong nhóm** hoặc **trong chat riêng với bot**. Gõ trong nhóm thì bot **nhắn riêng cho bạn ngay**
    và xoá tin `/chi` khỏi nhóm — bấm thông báo của bot để vào chat riêng.
@@ -145,7 +167,7 @@ Nhóm chỉ nhận **một tin kết quả**.
 3. Gửi ảnh thì bot báo `Đọc được 500.000đ` → đúng bấm **Đúng**, sai bấm **Sửa** rồi gõ số.
 4. Chọn loại: **Ăn / Nhà / Quỹ / Điện nước / Khác**.
 5. Danh sách người tham gia **đã chọn sẵn tất cả** (có dấu ✓). Bấm tên ai **không** tham gia để bỏ ✓ → **Xong**.
-6. Bot gửi kết quả **vào nhóm**, chat riêng báo "Đã gửi vào nhóm.":
+6. Bot gửi kết quả **vào nhóm**, chat riêng báo "Đã gửi vào nhóm." kèm nút **↩️ Về nhóm** (bấm để quay lại nhóm):
    ```
    ✅ Huân trả 500k tiền ăn · 02/12
    Huân, Lan, Minh, Tú, Hà · mỗi người 100k

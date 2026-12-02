@@ -100,21 +100,44 @@ def entry_keyboard(e: Entry) -> InlineKeyboardMarkup | None:
     return InlineKeyboardMarkup([buttons])
 
 
+async def group_url(context: Ctx, message_id: int | None = None) -> str | None:
+    """Link mở nhóm (tới đúng tin nếu có). Supergroup: link t.me/c; nhóm thường: link mời (bot phải là admin)."""
+    cfg, _ = deps(context)
+    gid = str(cfg.group_id)
+    if gid.startswith("-100"):
+        return f"https://t.me/c/{gid[4:]}" + (f"/{message_id}" if message_id else "")
+    if "group_invite" not in context.bot_data:
+        try:
+            context.bot_data["group_invite"] = await context.bot.export_chat_invite_link(cfg.group_id)
+        except TelegramError:
+            log.info("Không lấy được link nhóm (bot chưa là admin của nhóm thường)")
+            return None
+    return context.bot_data["group_invite"]
+
+
+async def back_to_group(context: Ctx, message_id: int | None = None) -> InlineKeyboardMarkup | None:
+    url = await group_url(context, message_id)
+    return InlineKeyboardMarkup([[InlineKeyboardButton("↩️ Về nhóm", url=url)]]) if url else None
+
+
 async def post_entry(context: Ctx, entry: Entry, confirm) -> None:
-    """Đăng kết quả vào nhóm (kèm nút Đổi ngày/Xoá), rồi báo lại trong chat riêng bằng `confirm(text)`.
+    """Đăng kết quả vào nhóm (kèm nút Đổi ngày/Xoá), rồi báo lại trong chat riêng bằng
+    `confirm(text, reply_markup=)` kèm nút "Về nhóm".
 
     Sổ đã ghi rồi nên lỗi gửi chỉ log, không để luồng kẹt rồi bấm lại ghi trùng."""
     cfg, db = deps(context)
     text = render_entry(entry, {m.user_id: m for m in db.members()})
+    message_id = None
     try:
         msg = await context.bot.send_message(cfg.group_id, text, reply_markup=entry_keyboard(entry))
-        db.set_message_id(entry.id, msg.message_id)
+        message_id = msg.message_id
+        db.set_message_id(entry.id, message_id)
         note = "Đã gửi vào nhóm."
     except TelegramError:
         log.exception("Không đăng được tin cho khoản %s", entry.id)
         note = "⚠ Đã lưu nhưng chưa gửi được vào nhóm (xem bằng /sodu)."
     try:
-        await confirm(f"{text}\n\n{note}")
+        await confirm(f"{text}\n\n{note}", reply_markup=await back_to_group(context, message_id))
     except TelegramError:
         log.exception("Không báo được trong chat riêng cho khoản %s", entry.id)
 

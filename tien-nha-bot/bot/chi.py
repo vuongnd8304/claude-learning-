@@ -1,17 +1,18 @@
 import uuid
 
 from telegram import Update
-from telegram.constants import ChatAction
+from telegram.constants import ChatAction, ChatType
 from telegram.error import TelegramError
 from telegram.ext import (BaseHandler, CallbackQueryHandler, CommandHandler, ConversationHandler,
                           MessageHandler, TypeHandler, filters)
 
-from .common import (Ctx, can_modify, deps, end_flow, entry_keyboard, flow_action, flow_keyboard,
-                     open_private, post_entry, render_entry, require_member, resolve_payer)
+from .common import (Ctx, back_to_group, can_modify, deps, end_flow, entry_keyboard, flow_action,
+                     flow_keyboard, open_private, post_entry, render_entry, require_member, resolve_payer)
 from .dates import parse_day, today_vn
 from .models import CATEGORIES, Member
 from .money import fmt_full, parse_amount
 from .ocr import read_total
+from .quick import CATEGORY_HELP, QuickChi, parse_quick
 
 AMOUNT, CONFIRM, CATEGORY, PARTICIPANTS = range(4)
 WAIT_DAY = 0
@@ -33,6 +34,15 @@ def _people_keyboard(owner: int, members: list[Member], selected: set[int]):
 async def start(update: Update, context: Ctx) -> int:
     if not await require_member(update, context):
         return END
+    _, db = deps(context)
+    quick = parse_quick(update.effective_message, db, update.effective_user.id)
+    if isinstance(quick, str):
+        await update.effective_message.reply_text(
+            f"{quick}\nMẫu: /chi me 160k tienan @a @b  (bỏ @… là cả nhà; loại: {CATEGORY_HELP})")
+        return END
+    if quick:
+        await _save_quick(update, context, quick)
+        return END
     payer = await resolve_payer(update, context)
     if not payer:
         return END
@@ -41,6 +51,26 @@ async def start(update: Update, context: Ctx) -> int:
         context.user_data.pop("chi", None)
         return END
     return AMOUNT
+
+
+async def _save_quick(update: Update, context: Ctx, quick: QuickChi) -> None:
+    """Ghi nhanh một dòng: lưu luôn, kết quả vào nhóm, báo lại trong chat riêng."""
+    _, db = deps(context)
+    user, msg = update.effective_user, update.effective_message
+    participants = quick.participants or [m.user_id for m in db.members()]
+    context.user_data.pop("chi", None)
+    entry = db.add_expense(quick.payer.user_id, user.id, quick.amount, quick.category, today_vn(),
+                           participants, None)
+
+    async def confirm(text: str, reply_markup=None) -> None:
+        await context.bot.send_message(user.id, text, reply_markup=reply_markup)
+
+    await post_entry(context, entry, confirm if update.effective_chat.type != ChatType.PRIVATE else msg.reply_text)
+    if update.effective_chat.type != ChatType.PRIVATE:
+        try:
+            await msg.delete()  # nhóm chỉ giữ tin kết quả (cần quyền xoá tin)
+        except TelegramError:
+            pass
 
 
 async def on_photo(update: Update, context: Ctx) -> int:
@@ -163,7 +193,8 @@ async def date_text(update: Update, context: Ctx) -> int:
         )
     except TelegramError:
         pass  # sổ đã cập nhật; tin cũ không sửa được (cùng ngày cũ, mất message_id, lỗi mạng) thì bỏ qua
-    await msg.reply_text(f"{text}\n\nĐã đổi ngày, tin trong nhóm đã cập nhật.")
+    await msg.reply_text(f"{text}\n\nĐã đổi ngày, tin trong nhóm đã cập nhật.",
+                         reply_markup=await back_to_group(context, entry.message_id))
     return END
 
 
