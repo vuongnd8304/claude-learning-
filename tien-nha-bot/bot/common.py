@@ -1,5 +1,5 @@
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, MessageEntity, Update
-from telegram.ext import ApplicationHandlerStop, ContextTypes
+from telegram.ext import ApplicationHandlerStop, ContextTypes, ConversationHandler
 
 from .config import Config
 from .dates import month_label
@@ -100,3 +100,12 @@ async def owner_guard(update: Update, context: Ctx) -> None:
 async def stale_button(update: Update, context: Ctx) -> None:
     """Nút của luồng không còn sống (hết giờ, bot khởi động lại)."""
     await update.callback_query.answer("Luồng đã hết hạn, gõ lại lệnh")
+
+
+def end_flow(key: str, text: str):
+    """Handler kết thúc luồng (/huy hoặc hết giờ): xoá trạng thái của luồng và báo."""
+    async def handler(update: Update, context: Ctx) -> int:
+        context.user_data.pop(key, None)
+        await update.effective_message.reply_text(text)
+        return ConversationHandler.END
+    return handler

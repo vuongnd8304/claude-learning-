@@ -1,9 +1,12 @@
 import logging
 from datetime import time
+from warnings import filterwarnings
 
 from telegram import Update
 from telegram.ext import Application, CallbackQueryHandler, CommandHandler, filters
+from telegram.warnings import PTBUserWarning
 
+from .chi import build_chi_handlers
 from .common import FLOW_BUTTON, owner_guard, stale_button
 from .config import Config, load_config
 from .dates import VN
@@ -23,6 +26,8 @@ def main() -> None:
     app = Application.builder().token(cfg.bot_token).build()
     app.bot_data.update(cfg=cfg, db=Db(cfg.data_dir / "bot.db"))
     grp = group_filter(cfg)
+    # Luồng theo dõi theo từng người (per_user), không theo từng tin: cố ý, bỏ cảnh báo per_message.
+    filterwarnings("ignore", message=".*per_message.*", category=PTBUserWarning)
 
     app.add_handler(CallbackQueryHandler(owner_guard, pattern=FLOW_BUTTON), group=-1)
     app.add_handlers([
@@ -31,6 +36,7 @@ def main() -> None:
         CommandHandler("join", cmd_join, grp),
         CommandHandler("sodu", cmd_sodu, grp),
         CommandHandler("baocao", cmd_baocao, grp),
+        *build_chi_handlers(grp),
         CallbackQueryHandler(stale_button, pattern=FLOW_BUTTON),  # phải đứng cuối group 0
     ])
     if cfg.admin_id:
