@@ -11,6 +11,7 @@ from .common import FLOW_BUTTON, owner_guard, stale_button
 from .config import Config, load_config
 from .dates import VN
 from .db import Db
+from .tra import build_tra_handler
 from .views import cmd_baocao, cmd_id, cmd_join, cmd_sodu, cmd_start, job_backup
 
 
@@ -37,6 +38,7 @@ def main() -> None:
         CommandHandler("sodu", cmd_sodu, grp),
         CommandHandler("baocao", cmd_baocao, grp),
         *build_chi_handlers(grp),
+        build_tra_handler(grp),
         CallbackQueryHandler(stale_button, pattern=FLOW_BUTTON),  # phải đứng cuối group 0
     ])
     if cfg.admin_id:
