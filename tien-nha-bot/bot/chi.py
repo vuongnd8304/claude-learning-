@@ -2,12 +2,12 @@ import uuid
 
 from telegram import Update
 from telegram.constants import ChatAction
-from telegram.error import BadRequest
+from telegram.error import TelegramError
 from telegram.ext import (BaseHandler, CallbackQueryHandler, CommandHandler, ConversationHandler,
                           MessageHandler, TypeHandler, filters)
 
 from .common import (Ctx, can_modify, deps, end_flow, entry_keyboard, flow_action, flow_keyboard,
-                     render_entry, require_member, resolve_payer)
+                     post_entry, render_entry, require_member, resolve_payer)
 from .dates import parse_day, today_vn
 from .models import CATEGORIES, Member
 from .money import fmt_full, parse_amount
@@ -115,14 +115,12 @@ async def on_participant(update: Update, context: Ctx) -> int:
         await query.answer("Chọn ít nhất 1 người", show_alert=True)
         return PARTICIPANTS
     await query.answer()
+    del context.user_data["chi"]  # bỏ trạng thái trước khi ghi: gửi tin lỗi cũng không bấm Xong lại được
     entry = db.add_expense(
         state["payer_id"], query.from_user.id, state["amount"], state["category"], today_vn(),
         [m.user_id for m in members if m.user_id in state["selected"]], state["photo_path"],
     )
-    msg = await query.edit_message_text(render_entry(entry, {m.user_id: m for m in members}),
-                                        reply_markup=entry_keyboard(entry))
-    db.set_message_id(entry.id, msg.message_id)
-    del context.user_data["chi"]
+    await post_entry(context, entry, query.edit_message_text)
     return END
 
 
@@ -155,8 +153,8 @@ async def date_text(update: Update, context: Ctx) -> int:
             render_entry(entry, {m.user_id: m for m in db.members()}),
             chat_id=msg.chat_id, message_id=entry.message_id, reply_markup=entry_keyboard(entry),
         )
-    except BadRequest:
-        pass  # gõ lại đúng ngày cũ -> Telegram báo "message is not modified"; sổ đã cập nhật
+    except TelegramError:
+        pass  # sổ đã cập nhật; tin cũ không sửa được (cùng ngày cũ, mất message_id, lỗi mạng) thì bỏ qua
     await msg.reply_text("Đã đổi ngày")
     return END
 
@@ -192,12 +190,14 @@ def build_chi_handlers(grp: filters.BaseFilter) -> list[BaseHandler]:
             },
             fallbacks=[CommandHandler("huy", end_flow("chi", "Đã huỷ /chi"))],
             conversation_timeout=600,
+            allow_reentry=True,  # gõ lại lệnh giữa chừng thì bắt đầu lại, không im lặng
         ),
         ConversationHandler(
             entry_points=[CallbackQueryHandler(date_start, pattern=r"^e:date:\d+$")],
             states={WAIT_DAY: [MessageHandler(TEXT, date_text)]},
             fallbacks=[CommandHandler("huy", end_flow("date_entry", "Đã huỷ đổi ngày"))],
             conversation_timeout=600,
+            allow_reentry=True,  # bấm lại Đổi ngày khi đang chờ thì bắt đầu lại, không im lặng
         ),
         CallbackQueryHandler(on_delete, pattern=r"^e:del:\d+$"),
     ]

@@ -5,8 +5,8 @@ Wants=network-online.target
 
 [Service]
 User=tiennha
-WorkingDirectory=/opt/tien-nha-bot
-ExecStart=/opt/tien-nha-bot/.venv/bin/python -m bot.main
+WorkingDirectory=/opt/tien-nha/tien-nha-bot
+ExecStart=/opt/tien-nha/tien-nha-bot/.venv/bin/python -m bot.main
 Restart=always
 RestartSec=5
 Environment=TZ=Asia/Ho_Chi_Minh

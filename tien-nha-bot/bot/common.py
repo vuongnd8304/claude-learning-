@@ -1,4 +1,7 @@
+import logging
+
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, MessageEntity, Update
+from telegram.error import TelegramError
 from telegram.ext import ApplicationHandlerStop, ContextTypes, ConversationHandler
 
 from .config import Config
@@ -8,6 +11,7 @@ from .ledger import share_of
 from .models import Entry, Member
 from .money import fmt_money
 
+log = logging.getLogger(__name__)
 Ctx = ContextTypes.DEFAULT_TYPE
 
 # Callback data: nút trong luồng "{flow}:{owner_id}:{action}"; nút trên tin đã lưu "e:date:{id}", "e:del:{id}".
@@ -84,6 +88,17 @@ def entry_keyboard(e: Entry) -> InlineKeyboardMarkup | None:
     if e.kind == "expense":
         buttons.insert(0, InlineKeyboardButton("Đổi ngày", callback_data=f"e:date:{e.id}"))
     return InlineKeyboardMarkup([buttons])
+
+
+async def post_entry(context: Ctx, entry: Entry, send) -> None:
+    """Đăng tóm tắt khoản vừa lưu. Sổ đã ghi rồi nên lỗi gửi chỉ log, không để luồng kẹt rồi bấm lại ghi trùng."""
+    _, db = deps(context)
+    try:
+        msg = await send(render_entry(entry, {m.user_id: m for m in db.members()}), reply_markup=entry_keyboard(entry))
+    except TelegramError:
+        log.exception("Không đăng được tin cho khoản %s", entry.id)
+        return
+    db.set_message_id(entry.id, msg.message_id)
 
 
 async def owner_guard(update: Update, context: Ctx) -> None:

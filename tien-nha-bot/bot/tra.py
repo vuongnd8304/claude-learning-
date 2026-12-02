@@ -1,8 +1,8 @@
 from telegram import Update
 from telegram.ext import CallbackQueryHandler, CommandHandler, ConversationHandler, MessageHandler, TypeHandler, filters
 
-from .common import (Ctx, deps, end_flow, entry_keyboard, flow_action, flow_keyboard, render_entry,
-                     require_member, resolve_payer)
+from .common import (Ctx, deps, end_flow, flow_action, flow_keyboard, post_entry, require_member,
+                     resolve_payer)
 from .dates import month_label, parse_month, today_vn
 from .ledger import balances, settle
 from .money import fmt_full, parse_amount
@@ -101,8 +101,7 @@ async def _save(update: Update, context: Ctx, amount: int, send) -> int:
     state = context.user_data.pop("tra")
     entry = db.add_payment(state["payer_id"], state["recipient_id"], update.effective_user.id, amount,
                            state["month"], today_vn())
-    msg = await send(render_entry(entry, {m.user_id: m for m in db.members()}), reply_markup=entry_keyboard(entry))
-    db.set_message_id(entry.id, msg.message_id)
+    await post_entry(context, entry, send)
     return END
 
 
@@ -119,4 +118,5 @@ def build_tra_handler(grp: filters.BaseFilter) -> ConversationHandler:
         },
         fallbacks=[CommandHandler("huy", end_flow("tra", "Đã huỷ /tra"))],
         conversation_timeout=600,
+        allow_reentry=True,  # gõ lại /tra giữa chừng thì bắt đầu lại, không im lặng
     )
