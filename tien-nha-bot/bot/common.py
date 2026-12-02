@@ -1,6 +1,7 @@
 import logging
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, MessageEntity, Update
+from telegram.constants import ChatType
 from telegram.error import TelegramError
 from telegram.ext import ApplicationHandlerStop, ContextTypes, ConversationHandler
 
@@ -117,21 +118,31 @@ async def post_entry(context: Ctx, entry: Entry, confirm) -> None:
         log.exception("Không báo được trong chat riêng cho khoản %s", entry.id)
 
 
-def private_redirect(flow: str):
-    """/chi, /tra gõ trong nhóm: trả nút mở chat riêng với bot để làm các bước ở đó."""
-    async def handler(update: Update, context: Ctx) -> None:
-        if not await require_member(update, context):
-            return
-        payer = await resolve_payer(update, context)
-        if not payer:
-            return
+async def open_private(update: Update, context: Ctx, flow: str, payer: Member, text: str,
+                       reply_markup: InlineKeyboardMarkup | None = None) -> bool:
+    """Gửi câu hỏi đầu tiên của luồng vào chat riêng của người gõ lệnh.
+
+    Gõ trong nhóm: bot nhắn riêng luôn và xoá tin lệnh trong nhóm (nếu bot có quyền xoá).
+    Người chưa bấm Start với bot (bot không nhắn riêng được): trả nút mở chat riêng, trả False."""
+    msg = update.effective_message
+    if update.effective_chat.type == ChatType.PRIVATE:
+        await msg.reply_text(text, reply_markup=reply_markup)
+        return True
+    try:
+        await context.bot.send_message(update.effective_user.id, text, reply_markup=reply_markup)
+    except TelegramError:
         payload = flow if payer.user_id == update.effective_user.id else f"{flow}_{payer.user_id}"
         url = f"https://t.me/{context.bot.username}?start={payload}"
-        await update.effective_message.reply_text(
-            "Bấm nút để ghi trong chat riêng với bot, kết quả sẽ gửi lại vào nhóm.",
+        await msg.reply_text(
+            "Bot chưa nhắn riêng được cho bạn. Bấm nút rồi bấm Start (chỉ cần làm một lần).",
             reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("Ghi trong chat riêng", url=url)]]),
         )
-    return handler
+        return False
+    try:
+        await msg.delete()
+    except TelegramError:
+        pass  # bot không có quyền xoá tin trong nhóm: để nguyên
+    return True
 
 
 async def owner_guard(update: Update, context: Ctx) -> None:
@@ -151,9 +162,12 @@ async def stale_button(update: Update, context: Ctx) -> None:
 
 
 def end_flow(key: str, text: str):
-    """Handler kết thúc luồng (/huy hoặc hết giờ): xoá trạng thái của luồng và báo."""
+    """Handler kết thúc luồng (/huy hoặc hết giờ): xoá trạng thái của luồng và báo trong chat riêng."""
     async def handler(update: Update, context: Ctx) -> int:
         context.user_data.pop(key, None)
-        await update.effective_message.reply_text(text)
+        try:
+            await context.bot.send_message(update.effective_user.id, text)
+        except TelegramError:
+            log.warning("Không báo được việc kết thúc luồng %s", key)
         return ConversationHandler.END
     return handler

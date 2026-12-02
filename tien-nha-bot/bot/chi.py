@@ -7,7 +7,7 @@ from telegram.ext import (BaseHandler, CallbackQueryHandler, CommandHandler, Con
                           MessageHandler, TypeHandler, filters)
 
 from .common import (Ctx, can_modify, deps, end_flow, entry_keyboard, flow_action, flow_keyboard,
-                     post_entry, private_redirect, render_entry, require_member, resolve_payer)
+                     open_private, post_entry, render_entry, require_member, resolve_payer)
 from .dates import parse_day, today_vn
 from .models import CATEGORIES, Member
 from .money import fmt_full, parse_amount
@@ -37,7 +37,9 @@ async def start(update: Update, context: Ctx) -> int:
     if not payer:
         return END
     context.user_data["chi"] = {"payer_id": payer.user_id, "photo_path": None}
-    await update.effective_message.reply_text("Gửi ảnh hoá đơn hoặc gõ số tiền")
+    if not await open_private(update, context, "chi", payer, "Gửi ảnh hoá đơn hoặc gõ số tiền"):
+        context.user_data.pop("chi", None)
+        return END
     return AMOUNT
 
 
@@ -183,22 +185,23 @@ async def on_delete(update: Update, context: Ctx) -> None:
 def build_chi_handlers(grp: filters.BaseFilter) -> list[BaseHandler]:
     private = filters.ChatType.PRIVATE
     return [
-        # Gõ /chi trong nhóm -> nút mở chat riêng; các bước làm trong chat riêng, kết quả gửi lại nhóm.
-        CommandHandler("chi", private_redirect("chi"), grp),
+        # Gõ /chi trong nhóm hay chat riêng đều bắt đầu luồng; các bước diễn ra trong chat riêng
+        # (per_chat=False: theo dõi theo người, không theo chat), kết quả gửi lại nhóm.
         ConversationHandler(
-            entry_points=[CommandHandler("chi", start, private),
+            entry_points=[CommandHandler("chi", start, grp | private),
                           CommandHandler("start", start, private & filters.Regex(r"^/start chi(_\d+)?$"))],
             states={
-                AMOUNT: [MessageHandler(filters.PHOTO, on_photo), MessageHandler(TEXT, on_text)],
+                AMOUNT: [MessageHandler(filters.PHOTO & private, on_photo), MessageHandler(TEXT & private, on_text)],
                 CONFIRM: [CallbackQueryHandler(on_confirm, pattern=r"^chi:\d+:(ok|edit)$"),
-                          MessageHandler(TEXT, on_text)],
+                          MessageHandler(TEXT & private, on_text)],
                 CATEGORY: [CallbackQueryHandler(on_category, pattern=r"^chi:\d+:cat:\d+$")],
                 PARTICIPANTS: [CallbackQueryHandler(on_participant, pattern=r"^chi:\d+:(tog:\d+|done)$")],
                 ConversationHandler.TIMEOUT: [
                     TypeHandler(Update, end_flow("chi", "⏱ Đã huỷ /chi vì quá 10 phút")),
                 ],
             },
-            fallbacks=[CommandHandler("huy", end_flow("chi", "Đã huỷ /chi"))],
+            fallbacks=[CommandHandler("huy", end_flow("chi", "Đã huỷ /chi"), private)],
+            per_chat=False,
             conversation_timeout=600,
             allow_reentry=True,  # gõ lại lệnh giữa chừng thì bắt đầu lại, không im lặng
         ),

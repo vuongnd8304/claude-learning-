@@ -72,6 +72,9 @@ quay lại trang API keys → **Create API key** → chọn project `tien-nha-bo
 
 Nếu bot đã ở trong nhóm từ **trước** Bước 2: xoá bot khỏi nhóm rồi thêm lại.
 
+Để bot tự xoá tin `/chi`, `/tra` cho nhóm gọn: tên nhóm → **Administrators** (Quản trị viên) → **Add admin** →
+chọn bot → chỉ bật **Delete messages** → **Save**. Không làm thì tin lệnh vẫn nằm lại trong nhóm, bot vẫn chạy bình thường.
+
 ## Bước 6. Tạo file `.env`
 
 1. Mở **File Explorer**, dán vào thanh địa chỉ rồi Enter:
@@ -135,9 +138,9 @@ Nhóm chỉ nhận **một tin kết quả**.
 
 ### Ghi khoản chi — `/chi`
 
-1. Gõ `/chi`:
-   - **trong chat riêng với bot** → bắt đầu luôn;
-   - hoặc **trong nhóm** → bot trả nút **Ghi trong chat riêng** → bấm vào → bấm **Start** (nếu Telegram hỏi).
+1. Gõ `/chi` **trong nhóm** hoặc **trong chat riêng với bot**. Gõ trong nhóm thì bot **nhắn riêng cho bạn ngay**
+   và xoá tin `/chi` khỏi nhóm — bấm thông báo của bot để vào chat riêng.
+   (Chưa bấm Start với bot bao giờ thì bot trả nút **Ghi trong chat riêng** → bấm → **Start**; chỉ lần đầu.)
 2. Gửi **ảnh hoá đơn**, hoặc **gõ số tiền**: `500k`, `1tr2` (= 1.200.000), `150000`, `150.000`.
 3. Gửi ảnh thì bot báo `Đọc được 500.000đ` → đúng bấm **Đúng**, sai bấm **Sửa** rồi gõ số.
 4. Chọn loại: **Ăn / Nhà / Quỹ / Điện nước / Khác**.
@@ -162,7 +165,7 @@ Biến thể:
 
 ### Ghi trả nợ — `/tra`
 
-1. Gõ `/tra` trong chat riêng (hoặc trong nhóm rồi bấm nút như `/chi`). Ghi hộ Lan trả: `/tra @lan`.
+1. Gõ `/tra` trong nhóm hoặc chat riêng (giống `/chi`, bot nhắn riêng luôn). Ghi hộ Lan trả: `/tra @lan`.
 2. Chọn **người nhận tiền**.
 3. Chọn **tháng** đang trả (bot chỉ hiện các tháng bạn còn nợ; tháng khác bấm **Tháng khác** rồi gõ `11` hoặc `11-2026`).
 4. Bấm nút số tiền bot gợi ý, hoặc gõ số.
