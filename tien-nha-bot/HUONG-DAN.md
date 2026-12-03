@@ -39,6 +39,7 @@ bot không đọc được tin nhắn thường của cả nhà.
    tra - Ghi trả nợ
    sodu - Xem số dư tháng
    baocao - Xuất Excel tháng
+   timkiem - Xem và xoá các khoản đã ghi
    huy - Huỷ thao tác đang làm
    ```
 
@@ -192,6 +193,24 @@ Biến thể:
 3. Chọn **tháng** đang trả (bot chỉ hiện các tháng bạn còn nợ; tháng khác bấm **Tháng khác** rồi gõ `11` hoặc `11-2026`).
 4. Bấm nút số tiền bot gợi ý, hoặc gõ số.
 5. Bot gửi vào nhóm: `💸 Lan trả Huân 100k cho tháng 11-2026 · 03/12`.
+
+### Xem lại và xoá khoản đã ghi — `/timkiem`
+
+```
+/timkiem [tháng] [chi|tra] [@người]
+```
+
+| Gõ | Hiện ra |
+|---|---|
+| `/timkiem` | Tháng này, cả chi lẫn trả nợ, **của mình** |
+| `/timkiem 11 chi` | Các khoản chi tháng 11 của mình |
+| `/timkiem tra` | Các lần trả nợ tháng này của mình |
+| `/timkiem @lan` | (Admin) các khoản của Lan |
+
+- "Của mình" = khoản mình **ghi** hoặc mình **trả**. **Admin** gõ `/timkiem` thấy của **mọi người**; thêm `me` để chỉ xem của mình.
+- Gõ trong nhóm hay chat riêng đều được; danh sách luôn hiện **trong chat riêng** (người khác không thấy).
+- Mỗi trang 10 khoản, có nút **◀ Trước / Sau ▶**. Bấm **🗑 số** → bot hỏi "Xoá khoản này?" → **🗑 Xoá**.
+  Tin kết quả trong nhóm tự đổi thành "🗑 Đã xoá: …".
 
 ### Xem số dư — `/sodu`
 

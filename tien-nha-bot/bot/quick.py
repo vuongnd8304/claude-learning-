@@ -38,8 +38,8 @@ def _py_index(text: str, utf16_offset: int) -> int:
     return len(text.encode("utf-16-le")[: utf16_offset * 2].decode("utf-16-le"))
 
 
-def parse_quick(msg: Message, db: Db, sender_id: int) -> QuickChi | str | None:
-    """None: không có số tiền -> dùng luồng hỏi từng bước. str: câu báo lỗi. QuickChi: đủ để lưu ngay."""
+def message_tokens(msg: Message) -> list[tuple[str, object]]:
+    """Các phần sau lệnh, theo thứ tự: ("user", id) | ("mention", "@abc") | ("word", "160k")."""
     text = msg.text or ""
     items: list[tuple[int, str, object]] = []  # (vị trí, loại, giá trị)
     blanked = text
@@ -52,7 +52,12 @@ def parse_quick(msg: Message, db: Db, sender_id: int) -> QuickChi | str | None:
     for m in _TOKEN.finditer(blanked):
         items.append((m.start(), "mention" if m.group().startswith("@") else "word", m.group()))
     items.sort(key=lambda it: it[0])
-    tokens = [(kind, value) for _, kind, value in items[1:]]  # bỏ chính lệnh /chi
+    return [(kind, value) for _, kind, value in items[1:]]  # bỏ chính lệnh
+
+
+def parse_quick(msg: Message, db: Db, sender_id: int) -> QuickChi | str | None:
+    """None: không có số tiền -> dùng luồng hỏi từng bước. str: câu báo lỗi. QuickChi: đủ để lưu ngay."""
+    tokens = message_tokens(msg)
 
     amount_at = next((i for i, (kind, value) in enumerate(tokens)
                       if kind == "word" and parse_amount(value) is not None), None)

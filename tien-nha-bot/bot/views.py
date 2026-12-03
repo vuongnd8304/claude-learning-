@@ -3,9 +3,8 @@ import tempfile
 from pathlib import Path
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
-from telegram.error import TelegramError
 
-from .common import Ctx, deps, render_entry, require_member
+from .common import Ctx, delete_entry, deps, require_member
 from .dates import month_label, month_of, parse_month, today_vn
 from .excel import build_month_report
 from .ledger import balances, settle
@@ -129,15 +128,8 @@ async def on_admin_button(update: Update, context: Ctx) -> None:
         return
     month = query.data.split(":")[2]
     entries = db.month_entries(month)
-    members = {m.user_id: m for m in db.members()}
     for e in entries:
-        db.delete(e.id)  # xoá mềm như nút Xoá: không còn tính vào /sodu, /baocao
-        if e.message_id:
-            try:
-                await context.bot.edit_message_text(render_entry(db.entry(e.id), members),
-                                                    chat_id=cfg.group_id, message_id=e.message_id)
-            except TelegramError:
-                pass  # tin trong nhóm đã bị xoá tay hoặc quá cũ: bỏ qua, sổ vẫn đã xoá
+        await delete_entry(context, e.id)
     await query.edit_message_text(f"Đã xoá {len(entries)} khoản của tháng {month_label(month)}.")
 
 

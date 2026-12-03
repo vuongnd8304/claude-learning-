@@ -100,6 +100,20 @@ def entry_keyboard(e: Entry) -> InlineKeyboardMarkup | None:
     return InlineKeyboardMarkup([buttons])
 
 
+async def delete_entry(context: Ctx, entry_id: int) -> Entry:
+    """Xoá mềm một khoản (không còn tính vào /sodu, /baocao) và sửa tin kết quả trong nhóm thành "Đã xoá"."""
+    cfg, db = deps(context)
+    db.delete(entry_id)
+    entry = db.entry(entry_id)
+    if entry.message_id:
+        try:
+            await context.bot.edit_message_text(render_entry(entry, {m.user_id: m for m in db.members()}),
+                                                chat_id=cfg.group_id, message_id=entry.message_id)
+        except TelegramError:
+            pass  # tin trong nhóm đã bị xoá tay hoặc không sửa được: sổ vẫn đã xoá
+    return entry
+
+
 async def group_url(context: Ctx, message_id: int | None = None) -> str | None:
     """Link mở nhóm (tới đúng tin nếu có). Supergroup: link t.me/c; nhóm thường: link mời (bot phải là admin)."""
     cfg, _ = deps(context)

@@ -1,0 +1,127 @@
+"""/timkiem: liệt kê các khoản đã ghi (lọc theo tháng, loại, người) để xem và xoá khoản sai."""
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
+from telegram.error import TelegramError
+from telegram.ext import BaseHandler, CallbackQueryHandler, CommandHandler, filters
+
+from .common import Ctx, can_modify, delete_entry, deps, open_private, render_entry, require_member
+from .dates import month_label, month_of, parse_month, today_vn
+from .db import Db
+from .quick import message_tokens
+
+PAGE = 10
+KINDS = {"chi": "expense", "tra": "payment"}
+KIND_LABEL = {"expense": "khoản chi", "payment": "trả nợ", None: "chi + trả nợ"}
+USAGE = "Mẫu: /timkiem [tháng] [chi|tra] [@người] — vd. /timkiem 11 chi"
+
+
+def _parse(update: Update, context: Ctx, me: int) -> dict | str:
+    """Bộ lọc từ lệnh. Người thường: chỉ khoản của mình. Admin: mặc định mọi người, @người để lọc."""
+    cfg, db = deps(context)
+    is_admin = me == cfg.admin_id
+    state = {"month": month_of(today_vn()), "kind": None, "who": None if is_admin else me, "page": 0}
+    for kind, value in message_tokens(update.effective_message):
+        word = str(value).lower()
+        if kind == "word" and word in ("timkiem", "me"):  # "timkiem": mở từ link /start timkiem
+            if word == "me":
+                state["who"] = me
+        elif kind == "word" and word in KINDS:
+            state["kind"] = KINDS[word]
+        elif kind == "word":
+            if not (month := parse_month(word, today_vn())):
+                return f"Không hiểu \"{value}\". {USAGE}"
+            state["month"] = month
+        else:
+            target = db.member(value) if kind == "user" else db.member_by_username(word)
+            if not target:
+                return "Không tìm thấy người được nhắc trong danh sách"
+            if not is_admin and target.user_id != me:
+                return "Chỉ admin xem được các khoản của người khác"
+            state["who"] = target.user_id
+    return state
+
+
+def _render(db: Db, state: dict) -> tuple[str, InlineKeyboardMarkup | None]:
+    members = {m.user_id: m for m in db.members()}
+    entries = [e for e in db.month_entries(state["month"])
+               if (state["kind"] is None or e.kind == state["kind"])
+               and (state["who"] is None or state["who"] in (e.created_by, e.payer_id))]
+    who = "mọi người" if state["who"] is None else members[state["who"]].name
+    head = f"🔎 Tháng {month_label(state['month'])} · {KIND_LABEL[state['kind']]} · {who}: {len(entries)} khoản"
+    if not entries:
+        return f"{head}\n\n{USAGE}", None
+    pages = (len(entries) - 1) // PAGE + 1
+    state["page"] = page = min(state["page"], pages - 1)
+    first = page * PAGE
+    chunk = entries[first:first + PAGE]
+    lines = [head, ""] + [f"{first + i + 1}. {render_entry(e, members).replace(chr(10), ' · ')}"
+                          for i, e in enumerate(chunk)]
+    buttons = [InlineKeyboardButton(f"🗑 {first + i + 1}", callback_data=f"s:ask:{e.id}")
+               for i, e in enumerate(chunk)]
+    rows = [buttons[i:i + 5] for i in range(0, len(buttons), 5)]
+    nav = ([InlineKeyboardButton("◀ Trước", callback_data=f"s:pg:{page - 1}")] if page > 0 else []) + \
+          ([InlineKeyboardButton("Sau ▶", callback_data=f"s:pg:{page + 1}")] if page < pages - 1 else [])
+    if nav:
+        rows.append(nav)
+        lines.append(f"\nTrang {page + 1}/{pages}")
+    lines.append("\nBấm 🗑 + số thứ tự để xoá khoản sai.")
+    return "\n".join(lines), InlineKeyboardMarkup(rows)
+
+
+async def cmd_timkiem(update: Update, context: Ctx) -> None:
+    me = await require_member(update, context)
+    if not me:
+        return
+    state = _parse(update, context, me.user_id)
+    if isinstance(state, str):
+        await update.effective_message.reply_text(state)
+        return
+    context.user_data["search"] = state
+    _, db = deps(context)
+    text, markup = _render(db, state)
+    await open_private(update, context, "timkiem", me, text, markup)
+
+
+async def on_search_button(update: Update, context: Ctx) -> None:
+    query = update.callback_query
+    cfg, db = deps(context)
+    state = context.user_data.get("search")
+    if not state:
+        await query.answer("Danh sách đã cũ, gõ lại /timkiem")
+        return
+    _, action, arg = query.data.split(":")
+    note = None
+    if action == "pg":
+        state["page"] = int(arg)
+    elif action in ("ask", "del"):
+        entry = db.entry(int(arg))
+        if not entry or entry.deleted:
+            note = "Khoản này đã xoá"
+        elif not can_modify(entry, query.from_user.id, cfg.admin_id):
+            note = "Bạn không xoá được khoản này"
+        elif action == "ask":
+            await query.answer()
+            text = render_entry(entry, {m.user_id: m for m in db.members()})
+            await query.edit_message_text(f"Xoá khoản này?\n\n{text}", reply_markup=InlineKeyboardMarkup([[
+                InlineKeyboardButton("🗑 Xoá", callback_data=f"s:del:{entry.id}"),
+                InlineKeyboardButton("Không", callback_data="s:back:0"),
+            ]]))
+            return
+        else:
+            await delete_entry(context, entry.id)
+            note = "Đã xoá, tin trong nhóm đã cập nhật"
+    await query.answer(note)
+    text, markup = _render(db, state)
+    try:
+        await query.edit_message_text(text, reply_markup=markup)
+    except TelegramError:
+        pass  # danh sách không đổi ("message is not modified"): bỏ qua
+
+
+def build_search_handlers(grp: filters.BaseFilter) -> list[BaseHandler]:
+    private = filters.ChatType.PRIVATE
+    return [
+        CommandHandler("timkiem", cmd_timkiem, grp | private),
+        # Người chưa Start với bot bấm nút mở chat riêng -> /start timkiem
+        CommandHandler("start", cmd_timkiem, private & filters.Regex(r"^/start timkiem$")),
+        CallbackQueryHandler(on_search_button, pattern=r"^s:"),
+    ]

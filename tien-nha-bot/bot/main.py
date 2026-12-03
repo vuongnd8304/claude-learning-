@@ -11,6 +11,7 @@ from .common import FLOW_BUTTON, owner_guard, stale_button
 from .config import Config, load_config
 from .dates import VN
 from .db import Db
+from .search import build_search_handlers
 from .tra import build_tra_handlers
 from .views import cmd_baocao, cmd_id, cmd_join, cmd_sodu, cmd_start, cmd_xoathang, job_backup, on_admin_button
 
@@ -42,7 +43,8 @@ def main() -> None:
         CallbackQueryHandler(on_admin_button, pattern=r"^adm:"),
         *build_chi_handlers(grp),
         *build_tra_handlers(grp),
-        CommandHandler("start", cmd_start, private),  # sau các luồng: /start chi|tra đã được luồng nhận
+        *build_search_handlers(grp),
+        CommandHandler("start", cmd_start, private),  # sau các luồng: /start chi|tra|timkiem đã được nhận ở trên
         CallbackQueryHandler(stale_button, pattern=FLOW_BUTTON),  # phải đứng cuối group 0
     ])
     if cfg.admin_id:

@@ -6,7 +6,7 @@ from telegram.error import TelegramError
 from telegram.ext import (BaseHandler, CallbackQueryHandler, CommandHandler, ConversationHandler,
                           MessageHandler, TypeHandler, filters)
 
-from .common import (Ctx, back_to_group, can_modify, deps, end_flow, entry_keyboard, flow_action,
+from .common import (Ctx, back_to_group, can_modify, delete_entry, deps, end_flow, entry_keyboard, flow_action,
                      flow_keyboard, open_private, post_entry, render_entry, require_member, resolve_payer)
 from .dates import parse_day, today_vn
 from .models import CATEGORIES, Member
@@ -208,9 +208,8 @@ async def on_delete(update: Update, context: Ctx) -> None:
     if not can_modify(entry, query.from_user.id, cfg.admin_id):
         await query.answer("Chỉ người ghi, người trả hoặc admin xoá được")
         return
-    db.delete(entry.id)
     await query.answer()
-    await query.edit_message_text(render_entry(db.entry(entry.id), {m.user_id: m for m in db.members()}))
+    await delete_entry(context, entry.id)
 
 
 def build_chi_handlers(grp: filters.BaseFilter) -> list[BaseHandler]:
