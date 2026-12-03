@@ -249,6 +249,10 @@ Admin là người có `user_id` = `ADMIN_ID` trong `.env`.
   - Danh sách thành viên giữ nguyên, không ai phải `/join` lại.
   - Nên gõ trong **chat riêng** với bot để nhóm không thấy.
   - Lỡ tay: dữ liệu vẫn nằm trong `data\bot.db` (chỉ bị đánh dấu xoá); nhờ người cài khôi phục, hoặc dùng file sao lưu Chủ nhật.
+- **Xem nhật ký hoạt động:** gõ `/nhatky` trong **chat riêng** với bot (30 dòng gần nhất), hoặc `/nhatky 100`.
+  Ghi lại: ai `/join`, ai ghi khoản chi / trả nợ (nội dung đầy đủ), ai đổi ngày (ngày cũ → mới),
+  ai **xoá** khoản nào (kèm nội dung khoản bị xoá), ai xoá cả tháng. Mỗi dòng có giờ và mã khoản `#số`.
+  Nhật ký nằm trong `bot.db`, có luôn trong file sao lưu Chủ nhật; chỉ ghi từ lúc có tính năng này trở đi.
 
 ---
 

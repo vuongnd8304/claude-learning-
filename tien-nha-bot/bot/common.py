@@ -100,14 +100,20 @@ def entry_keyboard(e: Entry) -> InlineKeyboardMarkup | None:
     return InlineKeyboardMarkup([buttons])
 
 
-async def delete_entry(context: Ctx, entry_id: int) -> Entry:
-    """Xoá mềm một khoản (không còn tính vào /sodu, /baocao) và sửa tin kết quả trong nhóm thành "Đã xoá"."""
+def one_line(entry: Entry, members: dict[int, Member]) -> str:
+    return f"#{entry.id} " + render_entry(entry, members).replace("\n", " · ")
+
+
+async def delete_entry(context: Ctx, entry_id: int, actor_id: int) -> Entry:
+    """Xoá mềm một khoản (không còn tính vào /sodu, /baocao), ghi nhật ký, sửa tin kết quả trong nhóm thành "Đã xoá"."""
     cfg, db = deps(context)
+    members = {m.user_id: m for m in db.members()}
+    db.log(actor_id, "xoá", one_line(db.entry(entry_id), members))
     db.delete(entry_id)
     entry = db.entry(entry_id)
     if entry.message_id:
         try:
-            await context.bot.edit_message_text(render_entry(entry, {m.user_id: m for m in db.members()}),
+            await context.bot.edit_message_text(render_entry(entry, members),
                                                 chat_id=cfg.group_id, message_id=entry.message_id)
         except TelegramError:
             pass  # tin trong nhóm đã bị xoá tay hoặc không sửa được: sổ vẫn đã xoá
@@ -140,7 +146,9 @@ async def post_entry(context: Ctx, entry: Entry, confirm) -> None:
 
     Sổ đã ghi rồi nên lỗi gửi chỉ log, không để luồng kẹt rồi bấm lại ghi trùng."""
     cfg, db = deps(context)
-    text = render_entry(entry, {m.user_id: m for m in db.members()})
+    members = {m.user_id: m for m in db.members()}
+    text = render_entry(entry, members)
+    db.log(entry.created_by, "ghi", one_line(entry, members))
     message_id = None
     try:
         msg = await context.bot.send_message(cfg.group_id, text, reply_markup=entry_keyboard(entry))

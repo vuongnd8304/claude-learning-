@@ -107,7 +107,7 @@ async def on_search_button(update: Update, context: Ctx) -> None:
             ]]))
             return
         else:
-            await delete_entry(context, entry.id)
+            await delete_entry(context, entry.id, query.from_user.id)
             note = "Đã xoá, tin trong nhóm đã cập nhật"
     await query.answer(note)
     text, markup = _render(db, state)

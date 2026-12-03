@@ -7,7 +7,7 @@ from telegram.ext import (BaseHandler, CallbackQueryHandler, CommandHandler, Con
                           MessageHandler, TypeHandler, filters)
 
 from .common import (Ctx, back_to_group, can_modify, delete_entry, deps, end_flow, entry_keyboard, flow_action,
-                     flow_keyboard, open_private, post_entry, render_entry, require_member, resolve_payer)
+                     flow_keyboard, one_line, open_private, post_entry, render_entry, require_member, resolve_payer)
 from .dates import parse_day, today_vn
 from .models import CATEGORIES, Member
 from .money import fmt_full, parse_amount
@@ -185,8 +185,12 @@ async def date_text(update: Update, context: Ctx) -> int:
         await msg.reply_text("Ngày không hợp lệ hoặc ở tương lai, gõ lại (dd/mm)")
         return WAIT_DAY
     cfg, db = deps(context)
-    entry = db.change_day(context.user_data.pop("date_entry"), day)
-    text = render_entry(entry, {m.user_id: m for m in db.members()})
+    entry_id = context.user_data.pop("date_entry")
+    old_day = db.entry(entry_id).day
+    entry = db.change_day(entry_id, day)
+    members = {m.user_id: m for m in db.members()}
+    db.log(update.effective_user.id, "đổi ngày", f"{old_day:%d/%m} → {day:%d/%m} · {one_line(entry, members)}")
+    text = render_entry(entry, members)
     try:
         await context.bot.edit_message_text(
             text, chat_id=cfg.group_id, message_id=entry.message_id, reply_markup=entry_keyboard(entry),
@@ -209,7 +213,7 @@ async def on_delete(update: Update, context: Ctx) -> None:
         await query.answer("Chỉ người ghi, người trả hoặc admin xoá được")
         return
     await query.answer()
-    await delete_entry(context, entry.id)
+    await delete_entry(context, entry.id, query.from_user.id)
 
 
 def build_chi_handlers(grp: filters.BaseFilter) -> list[BaseHandler]:

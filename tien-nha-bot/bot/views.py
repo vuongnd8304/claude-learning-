@@ -3,6 +3,7 @@ import tempfile
 from pathlib import Path
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
+from telegram.constants import ChatType
 
 from .common import Ctx, delete_entry, deps, require_member
 from .dates import month_label, month_of, parse_month, today_vn
@@ -32,6 +33,7 @@ async def cmd_join(update: Update, context: Ctx) -> None:
     _, db = deps(context)
     user = update.effective_user
     db.upsert_member(user.id, user.full_name, user.username.lower() if user.username else None)
+    db.log(user.id, "join", f"{user.full_name} (@{user.username})" if user.username else user.full_name)
     await update.effective_message.reply_text(f"Đã đăng ký {user.full_name}")
 
 
@@ -128,9 +130,37 @@ async def on_admin_button(update: Update, context: Ctx) -> None:
         return
     month = query.data.split(":")[2]
     entries = db.month_entries(month)
+    db.log(query.from_user.id, "xoá tháng", f"{month_label(month)}: {len(entries)} khoản (chi tiết ở các dòng xoá sau)")
     for e in entries:
-        await delete_entry(context, e.id)
+        await delete_entry(context, e.id, query.from_user.id)
     await query.edit_message_text(f"Đã xoá {len(entries)} khoản của tháng {month_label(month)}.")
+
+
+async def cmd_nhatky(update: Update, context: Ctx) -> None:
+    """Admin: xem nhật ký hoạt động. /nhatky [số dòng], mặc định 30."""
+    cfg, db = deps(context)
+    msg = update.effective_message
+    if update.effective_user.id != cfg.admin_id:
+        await msg.reply_text("Chỉ admin dùng được lệnh này")
+        return
+    if update.effective_chat.type != ChatType.PRIVATE:
+        await msg.reply_text("Gõ /nhatky trong chat riêng với bot")
+        return
+    limit = min(int(context.args[0]), 500) if context.args and context.args[0].isdigit() else 30
+    rows = db.logs(limit)
+    if not rows:
+        await msg.reply_text("Chưa có hoạt động nào")
+        return
+    members = {m.user_id: m.name for m in db.members()}
+    chunk = f"📜 {len(rows)} hoạt động gần nhất (cũ → mới)"
+    for at, uid, action, detail in rows:
+        # at dạng ISO "2026-12-03T14:05:00+07:00"
+        line = f"{at[8:10]}/{at[5:7]} {at[11:16]} · {members.get(uid, uid)} · {action} · {detail}"
+        if len(chunk) + len(line) > 4000:  # giới hạn độ dài một tin Telegram
+            await msg.reply_text(chunk)
+            chunk = ""
+        chunk += "\n" + line
+    await msg.reply_text(chunk)
 
 
 async def job_backup(context: Ctx) -> None:

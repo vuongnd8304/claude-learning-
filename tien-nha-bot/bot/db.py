@@ -20,6 +20,9 @@ CREATE TABLE IF NOT EXISTS participants(
   entry_id INTEGER NOT NULL REFERENCES entries(id),
   user_id INTEGER NOT NULL REFERENCES members(user_id),
   PRIMARY KEY(entry_id, user_id));
+CREATE TABLE IF NOT EXISTS logs(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, user_id INTEGER NOT NULL,
+  action TEXT NOT NULL, detail TEXT NOT NULL);
 """
 
 
@@ -116,6 +119,32 @@ class Db:
             "SELECT DISTINCT month FROM entries WHERE deleted_at IS NULL ORDER BY month DESC"
         )
         return [row[0] for row in rows]
+
+    def log(self, user_id: int, action: str, detail: str) -> None:
+        """Nhật ký hoạt động cho admin (/nhatky): ai làm gì, lúc nào."""
+        with self.conn:
+            self.conn.execute("INSERT INTO logs(at, user_id, action, detail) VALUES(?, ?, ?, ?)",
+                              (_now(), user_id, action, detail))
+
+    def logs(self, limit: int) -> list[tuple[str, int, str, str]]:
+        """`limit` dòng mới nhất, xếp từ cũ đến mới: (at, user_id, action, detail)."""
+        rows = self.conn.execute(
+            "SELECT at, user_id, action, detail FROM logs ORDER BY id DESC LIMIT ?", (limit,)
+        ).fetchall()
+        return [tuple(row) for row in reversed(rows)]
+
+    def log(self, user_id: int, action: str, detail: str) -> None:
+        """Nhật ký hoạt động cho admin (/nhatky): ai làm gì, lúc nào."""
+        with self.conn:
+            self.conn.execute("INSERT INTO logs(at, user_id, action, detail) VALUES(?, ?, ?, ?)",
+                              (_now(), user_id, action, detail))
+
+    def logs(self, limit: int) -> list[tuple[str, int, str, str]]:
+        """`limit` dòng mới nhất, xếp từ cũ đến mới: (at, user_id, action, detail)."""
+        rows = self.conn.execute(
+            "SELECT at, user_id, action, detail FROM logs ORDER BY id DESC LIMIT ?", (limit,)
+        ).fetchall()
+        return [tuple(row) for row in reversed(rows)]
 
     def backup_to(self, dest: Path) -> None:
         out = sqlite3.connect(dest)
