@@ -2,7 +2,8 @@ import logging
 from datetime import time
 from warnings import filterwarnings
 
-from telegram import Update
+from telegram import BotCommand, BotCommandScopeChat, Update
+from telegram.error import TelegramError
 from telegram.ext import Application, CallbackQueryHandler, CommandHandler, filters
 from telegram.warnings import PTBUserWarning
 
@@ -17,6 +18,37 @@ from .tra import build_tra_handlers
 from .views import (cmd_baocao, cmd_id, cmd_join, cmd_nhatky, cmd_sodu, cmd_start, cmd_xoathang, job_backup,
                     on_admin_button)
 
+log = logging.getLogger(__name__)
+
+# Gợi ý hiện khi gõ "/" (gõ /ti -> /timkiem). Thêm lệnh mới thì thêm vào đây.
+COMMANDS = [
+    ("chi", "Ghi khoản chi · nhanh: /chi 160k an @a @b"),
+    ("tra", "Ghi trả nợ"),
+    ("sodu", "Xem số dư tháng (vd: /sodu 11)"),
+    ("baocao", "Xuất file Excel tháng"),
+    ("xoa", "Chọn khoản để xoá"),
+    ("timkiem", "Xem các khoản đã ghi (vd: /timkiem 11 chi)"),
+    ("lich", "Lịch việc nhà hôm nay (/lich mai: ngày mai)"),
+    ("join", "Đăng ký vào sổ (gõ trong nhóm)"),
+    ("huy", "Huỷ thao tác đang làm"),
+]
+ADMIN_COMMANDS = [
+    ("xoathang", "Admin: xoá hết một tháng"),
+    ("nhatky", "Admin: nhật ký hoạt động"),
+]
+
+
+async def set_commands(app: Application) -> None:
+    """Cài gợi ý lệnh mỗi lần khởi động; admin thấy thêm lệnh quản trị trong chat riêng."""
+    cfg = app.bot_data["cfg"]
+    try:
+        await app.bot.set_my_commands([BotCommand(c, d) for c, d in COMMANDS])
+        if cfg.admin_id:
+            await app.bot.set_my_commands([BotCommand(c, d) for c, d in COMMANDS + ADMIN_COMMANDS],
+                                          scope=BotCommandScopeChat(cfg.admin_id))
+    except TelegramError:
+        log.warning("Không cài được gợi ý lệnh, bot vẫn chạy bình thường", exc_info=True)
+
 
 def group_filter(cfg: Config) -> filters.BaseFilter:
     # GROUP_ID chưa đặt (0) -> không khớp chat nào, chỉ /id chạy để lấy id.
@@ -27,7 +59,7 @@ def main() -> None:
     logging.basicConfig(format="%(asctime)s %(levelname)s %(name)s: %(message)s", level=logging.INFO)
     logging.getLogger("httpx").setLevel(logging.WARNING)  # không log từng lượt polling
     cfg = load_config()
-    app = Application.builder().token(cfg.bot_token).build()
+    app = Application.builder().token(cfg.bot_token).post_init(set_commands).build()
     app.bot_data.update(cfg=cfg, db=Db(cfg.data_dir / "bot.db"))
     grp = group_filter(cfg)
     # Luồng theo dõi theo từng người (per_user), không theo từng tin: cố ý, bỏ cảnh báo per_message.

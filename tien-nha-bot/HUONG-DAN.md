@@ -29,21 +29,11 @@ bot không đọc được tin nhắn thường của cả nhà.
   rồi xoá bot khỏi nhóm và thêm lại.
 - Nếu trong nhóm có **nhiều bot** và bot này không phản hồi lệnh: gõ lệnh kèm tên bot, ví dụ `/chi@tiennha_vuong_bot`.
 
-## Bước 3. Thêm gợi ý lệnh (nên làm)
+## Bước 3. Gợi ý lệnh (tự động, không cần làm)
 
-1. Gõ `/setcommands` → chọn bot.
-2. Dán nguyên đoạn dưới → gửi:
-   ```
-   join - Đăng ký
-   chi - Ghi khoản chi
-   tra - Ghi trả nợ
-   sodu - Xem số dư tháng
-   baocao - Xuất Excel tháng
-   timkiem - Xem và xoá các khoản đã ghi
-   xoa - Chọn khoản để xoá
-   lich - Lịch việc nhà hôm nay (lich mai: ngày mai)
-   huy - Huỷ thao tác đang làm
-   ```
+Mỗi lần khởi động, bot tự cài danh sách gợi ý: gõ `/` (hoặc `/ti`) là hiện `/timkiem`… kèm mô tả, bấm hoặc Enter là xong.
+Admin thấy thêm `/xoathang`, `/nhatky` trong chat riêng với bot.
+Không thấy gợi ý mới: thoát hẳn Telegram rồi mở lại (Telegram lưu danh sách cũ một lúc).
 
 ## Bước 4. Lấy key Gemini (để bot đọc ảnh hoá đơn)
 
