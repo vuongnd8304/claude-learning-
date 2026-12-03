@@ -53,7 +53,8 @@ copy .env.example .env          # Linux/macOS: cp .env.example .env
 ## 4. Chạy 24/7 trên máy chủ
 
 Dùng VPS thuê hoặc Oracle Cloud Always Free, cài **Ubuntu 24.04**.
-Chưa có máy chủ? Làm theo [ORACLE.md](ORACLE.md) để tạo máy miễn phí trên Oracle.
+Chưa có máy chủ? Làm theo [ORACLE.md](ORACLE.md) để tạo máy miễn phí trên Oracle,
+hoặc [RENDER.md](RENDER.md) để chạy miễn phí trên Render + Neon (không cần máy chủ riêng).
 
 SSH vào rồi chạy từng dòng:
 
