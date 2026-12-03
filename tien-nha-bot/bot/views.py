@@ -2,9 +2,10 @@ import logging
 import tempfile
 from pathlib import Path
 
-from telegram import Update
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
+from telegram.error import TelegramError
 
-from .common import Ctx, deps, require_member
+from .common import Ctx, deps, render_entry, require_member
 from .dates import month_label, month_of, parse_month, today_vn
 from .excel import build_month_report
 from .ledger import balances, settle
@@ -92,6 +93,52 @@ async def cmd_baocao(update: Update, context: Ctx) -> None:
         build_month_report(month, entries, {m.user_id: m for m in db.members()}, cfg.data_dir, out)
         data = out.read_bytes()
     await update.effective_message.reply_document(data, filename=f"{label}.xlsx")
+
+
+async def cmd_xoathang(update: Update, context: Ctx) -> None:
+    """Admin: xoá hết các khoản của một tháng (vd. dữ liệu thử), có nút xác nhận."""
+    cfg, db = deps(context)
+    if update.effective_user.id != cfg.admin_id:
+        await update.effective_message.reply_text("Chỉ admin dùng được lệnh này")
+        return
+    month = await _month_arg(update, context, "xoathang")
+    if not month:
+        return
+    label, count = month_label(month), len(db.month_entries(month))
+    if not count:
+        await update.effective_message.reply_text(f"Tháng {label} chưa có khoản nào")
+        return
+    await update.effective_message.reply_text(
+        f"Xoá hết {count} khoản (chi + trả nợ) của tháng {label}?",
+        reply_markup=InlineKeyboardMarkup([[
+            InlineKeyboardButton("🗑 Xoá hết", callback_data=f"adm:clear:{month}"),
+            InlineKeyboardButton("Huỷ", callback_data="adm:cancel"),
+        ]]),
+    )
+
+
+async def on_admin_button(update: Update, context: Ctx) -> None:
+    query = update.callback_query
+    cfg, db = deps(context)
+    if query.from_user.id != cfg.admin_id:
+        await query.answer("Chỉ admin bấm được")
+        return
+    await query.answer()
+    if query.data == "adm:cancel":
+        await query.edit_message_text("Đã huỷ, không xoá gì.")
+        return
+    month = query.data.split(":")[2]
+    entries = db.month_entries(month)
+    members = {m.user_id: m for m in db.members()}
+    for e in entries:
+        db.delete(e.id)  # xoá mềm như nút Xoá: không còn tính vào /sodu, /baocao
+        if e.message_id:
+            try:
+                await context.bot.edit_message_text(render_entry(db.entry(e.id), members),
+                                                    chat_id=cfg.group_id, message_id=e.message_id)
+            except TelegramError:
+                pass  # tin trong nhóm đã bị xoá tay hoặc quá cũ: bỏ qua, sổ vẫn đã xoá
+    await query.edit_message_text(f"Đã xoá {len(entries)} khoản của tháng {month_label(month)}.")
 
 
 async def job_backup(context: Ctx) -> None:

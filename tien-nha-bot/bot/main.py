@@ -12,7 +12,7 @@ from .config import Config, load_config
 from .dates import VN
 from .db import Db
 from .tra import build_tra_handlers
-from .views import cmd_baocao, cmd_id, cmd_join, cmd_sodu, cmd_start, job_backup
+from .views import cmd_baocao, cmd_id, cmd_join, cmd_sodu, cmd_start, cmd_xoathang, job_backup, on_admin_button
 
 
 def group_filter(cfg: Config) -> filters.BaseFilter:
@@ -38,6 +38,8 @@ def main() -> None:
         # /sodu, /baocao: trả lời ngay ở nơi gõ (nhóm hoặc chat riêng).
         CommandHandler("sodu", cmd_sodu, grp | private),
         CommandHandler("baocao", cmd_baocao, grp | private),
+        CommandHandler("xoathang", cmd_xoathang, grp | private),  # chỉ admin, kiểm tra trong hàm
+        CallbackQueryHandler(on_admin_button, pattern=r"^adm:"),
         *build_chi_handlers(grp),
         *build_tra_handlers(grp),
         CommandHandler("start", cmd_start, private),  # sau các luồng: /start chi|tra đã được luồng nhận
