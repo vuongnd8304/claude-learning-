@@ -18,7 +18,8 @@ def _parse(update: Update, context: Ctx, me: int) -> dict | str:
     """Bộ lọc từ lệnh. Người thường: chỉ khoản của mình. Admin: mặc định mọi người, @người để lọc."""
     cfg, db = deps(context)
     is_admin = me == cfg.admin_id
-    state = {"month": month_of(today_vn()), "kind": None, "who": None if is_admin else me, "page": 0}
+    state = {"month": month_of(today_vn()), "kind": None, "who": None if is_admin else me, "page": 0,
+             "admin": is_admin}
     for kind, value in message_tokens(update.effective_message):
         word = str(value).lower()
         if kind == "word" and word in ("timkiem", "me"):  # "timkiem": mở từ link /start timkiem
@@ -40,30 +41,46 @@ def _parse(update: Update, context: Ctx, me: int) -> dict | str:
     return state
 
 
-def _render(db: Db, state: dict) -> tuple[str, InlineKeyboardMarkup | None]:
+def _shift(month: str, delta: int) -> str:
+    year, m = map(int, month.split("-"))
+    year, m = divmod(year * 12 + m - 1 + delta, 12)
+    return f"{year}-{m + 1:02d}"
+
+
+def _render(db: Db, state: dict) -> tuple[str, InlineKeyboardMarkup]:
     members = {m.user_id: m for m in db.members()}
-    entries = [e for e in db.month_entries(state["month"])
+    month = state["month"]
+    entries = [e for e in db.month_entries(month)
                if (state["kind"] is None or e.kind == state["kind"])
                and (state["who"] is None or state["who"] in (e.created_by, e.payer_id))]
     who = "mọi người" if state["who"] is None else members[state["who"]].name
-    head = f"🔎 Tháng {month_label(state['month'])} · {KIND_LABEL[state['kind']]} · {who}: {len(entries)} khoản"
-    if not entries:
-        return f"{head}\n\n{USAGE}", None
-    pages = (len(entries) - 1) // PAGE + 1
-    state["page"] = page = min(state["page"], pages - 1)
-    first = page * PAGE
-    chunk = entries[first:first + PAGE]
-    lines = [head, ""] + [f"{first + i + 1}. {render_entry(e, members).replace(chr(10), ' · ')}"
-                          for i, e in enumerate(chunk)]
-    buttons = [InlineKeyboardButton(f"🗑 {first + i + 1}", callback_data=f"s:ask:{e.id}")
-               for i, e in enumerate(chunk)]
-    rows = [buttons[i:i + 5] for i in range(0, len(buttons), 5)]
-    nav = ([InlineKeyboardButton("◀ Trước", callback_data=f"s:pg:{page - 1}")] if page > 0 else []) + \
-          ([InlineKeyboardButton("Sau ▶", callback_data=f"s:pg:{page + 1}")] if page < pages - 1 else [])
-    if nav:
-        rows.append(nav)
-        lines.append(f"\nTrang {page + 1}/{pages}")
-    lines.append("\nBấm 🗑 + số thứ tự để xoá khoản sai.")
+    lines = [f"🔎 Tháng {month_label(month)} · {KIND_LABEL[state['kind']]} · {who}: {len(entries)} khoản"]
+    rows = []
+    if entries:
+        pages = (len(entries) - 1) // PAGE + 1
+        state["page"] = page = min(state["page"], pages - 1)
+        first = page * PAGE
+        chunk = entries[first:first + PAGE]
+        lines += [""] + [f"{first + i + 1}. {render_entry(e, members).replace(chr(10), ' · ')}"
+                         for i, e in enumerate(chunk)]
+        buttons = [InlineKeyboardButton(f"🗑 {first + i + 1}", callback_data=f"s:ask:{e.id}")
+                   for i, e in enumerate(chunk)]
+        rows = [buttons[i:i + 5] for i in range(0, len(buttons), 5)]
+        nav = ([InlineKeyboardButton("◀ Trước", callback_data=f"s:pg:{page - 1}")] if page > 0 else []) + \
+              ([InlineKeyboardButton("Sau ▶", callback_data=f"s:pg:{page + 1}")] if page < pages - 1 else [])
+        if nav:
+            rows.append(nav)
+            lines.append(f"\nTrang {page + 1}/{pages}")
+        lines.append("\nBấm 🗑 + số thứ tự để xoá khoản sai.")
+    else:
+        lines.append(f"\n{USAGE}")
+    # Chọn tháng bằng nút; không cho sang tháng tương lai.
+    prev, nxt = _shift(month, -1), _shift(month, 1)
+    rows.append([InlineKeyboardButton(f"◀ {month_label(prev)}", callback_data=f"s:mon:{prev}")]
+                + ([InlineKeyboardButton(f"{month_label(nxt)} ▶", callback_data=f"s:mon:{nxt}")]
+                   if nxt <= month_of(today_vn()) else []))
+    if state.get("admin") and entries:
+        rows.append([InlineKeyboardButton(f"🗑 Xoá cả tháng {month_label(month)}", callback_data=f"adm:ask:{month}")])
     return "\n".join(lines), InlineKeyboardMarkup(rows)
 
 
@@ -92,6 +109,8 @@ async def on_search_button(update: Update, context: Ctx) -> None:
     note = None
     if action == "pg":
         state["page"] = int(arg)
+    elif action == "mon":
+        state["month"], state["page"] = arg, 0
     elif action in ("ask", "del"):
         entry = db.entry(int(arg))
         if not entry or entry.deleted:
@@ -121,6 +140,7 @@ def build_search_handlers(grp: filters.BaseFilter) -> list[BaseHandler]:
     private = filters.ChatType.PRIVATE
     return [
         CommandHandler("timkiem", cmd_timkiem, grp | private),
+        CommandHandler("xoa", cmd_timkiem, grp | private),  # /xoa: mở cùng danh sách để chọn khoản cần xoá
         # Người chưa Start với bot bấm nút mở chat riêng -> /start timkiem
         CommandHandler("start", cmd_timkiem, private & filters.Regex(r"^/start timkiem$")),
         CallbackQueryHandler(on_search_button, pattern=r"^s:"),

@@ -40,6 +40,7 @@ bot không đọc được tin nhắn thường của cả nhà.
    sodu - Xem số dư tháng
    baocao - Xuất Excel tháng
    timkiem - Xem và xoá các khoản đã ghi
+   xoa - Chọn khoản để xoá
    lich - Lịch việc nhà hôm nay (lich mai: ngày mai)
    huy - Huỷ thao tác đang làm
    ```
@@ -195,8 +196,16 @@ Biến thể:
 4. Bấm nút số tiền bot gợi ý, hoặc gõ số.
 5. Bot gửi vào nhóm: `💸 Lan trả Huân 100k cho tháng 11-2026 · 03/12`.
 
-### Xem lại và xoá khoản đã ghi — `/timkiem`
+### Xem lại và xoá khoản đã ghi — `/xoa` hoặc `/timkiem`
 
+**Nhanh nhất: gõ `/xoa`** → bot mở danh sách các khoản tháng này trong chat riêng, chọn bằng nút:
+
+- **🗑 số** → bot hỏi "Xoá khoản này?" → **🗑 Xoá**.
+- **◀ tháng trước / tháng sau ▶** → đổi tháng.
+- **◀ Trước / Sau ▶** → trang sau nếu nhiều hơn 10 khoản.
+- Admin có thêm nút **🗑 Xoá cả tháng** (bot hỏi lại trước khi xoá).
+
+`/xoa` và `/timkiem` giống nhau; muốn lọc sẵn thì gõ thêm:
 ```
 /timkiem [tháng] [chi|tra] [@người]
 ```

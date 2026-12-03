@@ -109,13 +109,15 @@ async def cmd_xoathang(update: Update, context: Ctx) -> None:
     if not count:
         await update.effective_message.reply_text(f"Tháng {label} chưa có khoản nào")
         return
-    await update.effective_message.reply_text(
-        f"Xoá hết {count} khoản (chi + trả nợ) của tháng {label}?",
-        reply_markup=InlineKeyboardMarkup([[
-            InlineKeyboardButton("🗑 Xoá hết", callback_data=f"adm:clear:{month}"),
-            InlineKeyboardButton("Huỷ", callback_data="adm:cancel"),
-        ]]),
-    )
+    await update.effective_message.reply_text(*_confirm_clear(month, count))
+
+
+def _confirm_clear(month: str, count: int) -> tuple[str, InlineKeyboardMarkup]:
+    return (f"Xoá hết {count} khoản (chi + trả nợ) của tháng {month_label(month)}?",
+            InlineKeyboardMarkup([[
+                InlineKeyboardButton("🗑 Xoá hết", callback_data=f"adm:clear:{month}"),
+                InlineKeyboardButton("Huỷ", callback_data="adm:cancel"),
+            ]]))
 
 
 async def on_admin_button(update: Update, context: Ctx) -> None:
@@ -127,6 +129,11 @@ async def on_admin_button(update: Update, context: Ctx) -> None:
     await query.answer()
     if query.data == "adm:cancel":
         await query.edit_message_text("Đã huỷ, không xoá gì.")
+        return
+    if query.data.startswith("adm:ask:"):  # nút "Xoá cả tháng" trong /xoa, /timkiem: hỏi lại trước khi xoá
+        month = query.data.split(":")[2]
+        text, markup = _confirm_clear(month, len(db.month_entries(month)))
+        await query.edit_message_text(text, reply_markup=markup)
         return
     month = query.data.split(":")[2]
     entries = db.month_entries(month)
