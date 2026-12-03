@@ -220,7 +220,7 @@ Biến thể:
 
 - "Của mình" = khoản mình **ghi** hoặc mình **trả**. **Admin** gõ `/timkiem` thấy của **mọi người**; thêm `me` để chỉ xem của mình.
 - Gõ trong nhóm hay chat riêng đều được; danh sách luôn hiện **trong chat riêng** (người khác không thấy).
-- Mỗi trang 10 khoản, có nút **◀ Trước / Sau ▶**. Bấm **🗑 số** → bot hỏi "Xoá khoản này?" → **🗑 Xoá**.
+- Mỗi trang 10 khoản, có nút **◀ Trước / Sau ▶**. Bấm **số** để chọn (✅, chọn được nhiều) → **🗑 Xoá N khoản đã chọn** → xác nhận.
   Tin kết quả trong nhóm tự đổi thành "🗑 Đã xoá: …".
 
 ### Xem số dư — `/sodu`
