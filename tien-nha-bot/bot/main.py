@@ -7,6 +7,7 @@ from telegram.ext import Application, CallbackQueryHandler, CommandHandler, filt
 from telegram.warnings import PTBUserWarning
 
 from .chi import build_chi_handlers
+from .chores import cmd_lich, job_chores
 from .common import FLOW_BUTTON, owner_guard, stale_button
 from .config import Config, load_config
 from .dates import VN
@@ -42,6 +43,7 @@ def main() -> None:
         CommandHandler("baocao", cmd_baocao, grp | private),
         CommandHandler("xoathang", cmd_xoathang, grp | private),  # chỉ admin, kiểm tra trong hàm
         CommandHandler("nhatky", cmd_nhatky, grp | private),  # chỉ admin, kiểm tra trong hàm
+        CommandHandler("lich", cmd_lich, grp | private),
         CallbackQueryHandler(on_admin_button, pattern=r"^adm:"),
         *build_chi_handlers(grp),
         *build_tra_handlers(grp),
@@ -52,6 +54,9 @@ def main() -> None:
     if cfg.admin_id:
         # PTB >= 20: days 0 = Chủ nhật
         app.job_queue.run_daily(job_backup, time=time(21, 0, tzinfo=VN), days=(0,))
+    if cfg.chores_sheet_url and cfg.group_id:
+        app.job_queue.run_daily(job_chores, time=time(6, 0, tzinfo=VN), data=0)  # sáng: lịch hôm nay
+        app.job_queue.run_daily(job_chores, time=time(23, 0, tzinfo=VN), data=1)  # tối: lịch ngày mai
     app.run_polling(allowed_updates=Update.ALL_TYPES)
 
 

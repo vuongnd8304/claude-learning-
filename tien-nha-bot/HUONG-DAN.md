@@ -40,6 +40,7 @@ bot không đọc được tin nhắn thường của cả nhà.
    sodu - Xem số dư tháng
    baocao - Xuất Excel tháng
    timkiem - Xem và xoá các khoản đã ghi
+   lich - Lịch việc nhà hôm nay (lich mai: ngày mai)
    huy - Huỷ thao tác đang làm
    ```
 
@@ -235,6 +236,30 @@ Gõ ở đâu bot trả lời ở đó: gõ trong nhóm thì cả nhà cùng th�
 Số tiền chia đều cho những người có ✓. Người trả được cộng phần của những người khác.
 Ví dụ Huân trả 500k, 5 người cùng ăn (có Huân): mỗi người 100k → Huân **+400k**, 4 người kia mỗi người **−100k**.
 Chia lẻ (100k cho 3 người) thì làm tròn xuống tới đồng, vài đồng dư người trả chịu.
+
+---
+
+## Lịch việc nhà (báo tự động)
+
+Bot đọc bảng phân công trong Google Sheet và báo vào nhóm:
+
+- **6:00 sáng:** việc nhà **hôm nay** (ai nấu, rửa bát, quét lau, giặt phơi, ai nghỉ).
+- **23:00 tối:** việc nhà **ngày mai**.
+- Chủ nhật: báo dòng ghi chú trong sheet (vd. "Chủ nhật ăn lẩu").
+- Xem bất cứ lúc nào: `/lich` (hôm nay), `/lich mai` (ngày mai).
+
+**Cài một lần:**
+
+1. Google Sheet → **Share** → *General access* chọn **Anyone with the link** (Viewer).
+2. Mở `.env` bằng Notepad, thêm dòng (dán link sheet của bạn):
+   ```
+   CHORES_SHEET_URL=https://docs.google.com/spreadsheets/d/....../edit?gid=0#gid=0
+   ```
+3. Lưu, đóng cửa sổ đen, bấm đúp `chay-bot.bat` lại. Gõ `/lich` thử.
+
+**Sửa lịch:** sửa thẳng trong Google Sheet, bot tự đọc bản mới ở lần báo sau — không cần chạy lại bot.
+Giữ nguyên khung bảng "Theo ngày": hàng tiêu đề bắt đầu bằng ô `Thứ`, các hàng `Thứ 2` … `Thứ 7`
+(muốn thêm cột việc mới thì cứ thêm cột vào hàng tiêu đề).
 
 ---
 

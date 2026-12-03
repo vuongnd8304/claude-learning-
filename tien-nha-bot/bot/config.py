@@ -15,6 +15,7 @@ class Config:
     admin_id: int  # 0 = chưa đặt
     gemini_model: str
     data_dir: Path
+    chores_sheet_url: str  # link Google Sheet lịch việc nhà; trống = tắt báo lịch
 
 
 def load_config() -> Config:
@@ -32,4 +33,5 @@ def load_config() -> Config:
         # Thử lần lượt; model đầu lỗi/quá tải thì dùng model sau. Xem tên model hợp lệ trong Google AI Studio.
         gemini_model=os.getenv("GEMINI_MODEL") or "gemini-3.5-flash-lite,gemini-3.8-flash",
         data_dir=data_dir,
+        chores_sheet_url=os.getenv("CHORES_SHEET_URL", "").strip(),
     )
