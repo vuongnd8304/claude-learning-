@@ -219,6 +219,20 @@ Chia lẻ (100k cho 3 người) thì làm tròn xuống tới đồng, vài đ�
 
 ---
 
+## Dành cho admin
+
+Admin là người có `user_id` = `ADMIN_ID` trong `.env`.
+
+- **Xoá một khoản bất kỳ:** bấm **Xoá** trên tin kết quả trong nhóm (admin xoá được khoản của mọi người).
+- **Xoá hết một tháng** (vd. dọn dữ liệu thử): gõ `/xoathang 12` (hoặc `/xoathang 12-2026`; bỏ trống = tháng này),
+  bot hỏi "Xoá hết N khoản…?" → bấm **🗑 Xoá hết** (hoặc **Huỷ**).
+  - Các khoản bị đánh dấu đã xoá: không còn tính vào `/sodu`, `/baocao`; tin kết quả trong nhóm đổi thành "🗑 Đã xoá: …".
+  - Danh sách thành viên giữ nguyên, không ai phải `/join` lại.
+  - Nên gõ trong **chat riêng** với bot để nhóm không thấy.
+  - Lỡ tay: dữ liệu vẫn nằm trong `data\bot.db` (chỉ bị đánh dấu xoá); nhờ người cài khôi phục, hoặc dùng file sao lưu Chủ nhật.
+
+---
+
 ## Khi có sự cố
 
 | Hiện tượng | Cách xử lý |
