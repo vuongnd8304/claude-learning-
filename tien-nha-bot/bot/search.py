@@ -3,7 +3,8 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.error import TelegramError
 from telegram.ext import BaseHandler, CallbackQueryHandler, CommandHandler, filters
 
-from .common import Ctx, can_modify, delete_entry, deps, open_private, render_entry, require_member
+from .common import (Ctx, can_modify, delete_entry, deps, one_line, open_private, render_entry,
+                     require_member)
 from .dates import month_label, month_of, parse_month, today_vn
 from .db import Db
 from .quick import message_tokens
@@ -63,7 +64,9 @@ def _render(db: Db, state: dict) -> tuple[str, InlineKeyboardMarkup]:
         chunk = entries[first:first + PAGE]
         lines += [""] + [f"{first + i + 1}. {render_entry(e, members).replace(chr(10), ' · ')}"
                          for i, e in enumerate(chunk)]
-        buttons = [InlineKeyboardButton(f"🗑 {first + i + 1}", callback_data=f"s:ask:{e.id}")
+        picked = state.setdefault("picked", set())
+        buttons = [InlineKeyboardButton(f"✅ {first + i + 1}" if e.id in picked else str(first + i + 1),
+                                        callback_data=f"s:tog:{e.id}")
                    for i, e in enumerate(chunk)]
         rows = [buttons[i:i + 5] for i in range(0, len(buttons), 5)]
         nav = ([InlineKeyboardButton("◀ Trước", callback_data=f"s:pg:{page - 1}")] if page > 0 else []) + \
@@ -71,7 +74,10 @@ def _render(db: Db, state: dict) -> tuple[str, InlineKeyboardMarkup]:
         if nav:
             rows.append(nav)
             lines.append(f"\nTrang {page + 1}/{pages}")
-        lines.append("\nBấm 🗑 + số thứ tự để xoá khoản sai.")
+        if picked:
+            rows.append([InlineKeyboardButton(f"🗑 Xoá {len(picked)} khoản đã chọn", callback_data="s:ask:0"),
+                         InlineKeyboardButton("Bỏ chọn", callback_data="s:clr:0")])
+        lines.append("\nBấm số để chọn (✅), chọn được nhiều khoản, rồi bấm 🗑 Xoá.")
     else:
         lines.append(f"\n{USAGE}")
     # Chọn tháng bằng nút; không cho sang tháng tương lai.
@@ -106,28 +112,49 @@ async def on_search_button(update: Update, context: Ctx) -> None:
         await query.answer("Danh sách đã cũ, gõ lại /timkiem")
         return
     _, action, arg = query.data.split(":")
+    picked: set[int] = state.setdefault("picked", set())
     note = None
     if action == "pg":
         state["page"] = int(arg)
     elif action == "mon":
         state["month"], state["page"] = arg, 0
-    elif action in ("ask", "del"):
-        entry = db.entry(int(arg))
-        if not entry or entry.deleted:
-            note = "Khoản này đã xoá"
-        elif not can_modify(entry, query.from_user.id, cfg.admin_id):
-            note = "Bạn không xoá được khoản này"
-        elif action == "ask":
-            await query.answer()
-            text = render_entry(entry, {m.user_id: m for m in db.members()})
-            await query.edit_message_text(f"Xoá khoản này?\n\n{text}", reply_markup=InlineKeyboardMarkup([[
-                InlineKeyboardButton("🗑 Xoá", callback_data=f"s:del:{entry.id}"),
-                InlineKeyboardButton("Không", callback_data="s:back:0"),
-            ]]))
-            return
+        picked.clear()  # đổi tháng: chọn lại từ đầu
+    elif action == "tog":
+        picked ^= {int(arg)}
+    elif action == "clr":
+        picked.clear()
+    elif action == "ask":
+        members = {m.user_id: m for m in db.members()}
+        chosen = [e for e in (db.entry(i) for i in sorted(picked)) if e and not e.deleted]
+        if not chosen:
+            picked.clear()
+            note = "Chưa chọn khoản nào"
         else:
-            await delete_entry(context, entry.id, query.from_user.id)
-            note = "Đã xoá, tin trong nhóm đã cập nhật"
+            await query.answer()
+            lines = [one_line(e, members) for e in chosen[:15]]
+            if len(chosen) > 15:
+                lines.append(f"… và {len(chosen) - 15} khoản nữa")
+            await query.edit_message_text(
+                f"Xoá {len(chosen)} khoản này?\n\n" + "\n".join(lines),
+                reply_markup=InlineKeyboardMarkup([[
+                    InlineKeyboardButton(f"🗑 Xoá {len(chosen)} khoản", callback_data="s:del:0"),
+                    InlineKeyboardButton("Không", callback_data="s:back:0"),
+                ]]),
+            )
+            return
+    elif action == "del":
+        done = skipped = 0
+        for entry_id in sorted(picked):
+            entry = db.entry(entry_id)
+            if not entry or entry.deleted:
+                continue
+            if not can_modify(entry, query.from_user.id, cfg.admin_id):
+                skipped += 1
+                continue
+            await delete_entry(context, entry_id, query.from_user.id)
+            done += 1
+        picked.clear()
+        note = f"Đã xoá {done} khoản" + (f", bỏ qua {skipped} khoản không có quyền" if skipped else "")
     await query.answer(note)
     text, markup = _render(db, state)
     try:

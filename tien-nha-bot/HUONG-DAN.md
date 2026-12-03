@@ -200,7 +200,8 @@ Biến thể:
 
 **Nhanh nhất: gõ `/xoa`** → bot mở danh sách các khoản tháng này trong chat riêng, chọn bằng nút:
 
-- **🗑 số** → bot hỏi "Xoá khoản này?" → **🗑 Xoá**.
+- Bấm **số** của khoản để chọn (hiện ✅), bấm lại để bỏ chọn — **chọn được nhiều khoản**, kể cả ở nhiều trang.
+- Bấm **🗑 Xoá N khoản đã chọn** → bot liệt kê lại các khoản sẽ xoá → **🗑 Xoá N khoản**. (**Bỏ chọn** để chọn lại.)
 - **◀ tháng trước / tháng sau ▶** → đổi tháng.
 - **◀ Trước / Sau ▶** → trang sau nếu nhiều hơn 10 khoản.
 - Admin có thêm nút **🗑 Xoá cả tháng** (bot hỏi lại trước khi xoá).
