@@ -20,7 +20,8 @@ BOLD = Font(bold=True)
 
 
 def build_month_report(month: str, entries: list[Entry], members: dict[int, Member],
-                       data_dir: Path, out_path: Path) -> None:
+                       photos: dict[int, bytes], out_path: Path) -> None:
+    """`photos`: ảnh hoá đơn đã tải sẵn, theo id khoản (khoản không có ảnh thì không có trong dict)."""
     def name(uid: int) -> str:
         return members[uid].name if uid in members else str(uid)
 
@@ -43,8 +44,8 @@ def build_month_report(month: str, entries: list[Entry], members: dict[int, Memb
                    ", ".join(name(uid) for uid in e.participants), share_of(e), None]
         deltas = entry_deltas(e)
         ws.append(row + [deltas.get(uid) for uid in people])
-        if e.photo_path:
-            _add_photo(ws, data_dir / e.photo_path, ws.max_row)
+        if e.id in photos:
+            _add_photo(ws, photos[e.id], ws.max_row)
 
     expenses = [e for e in entries if e.kind == "expense"]
     ws.append([])
@@ -69,13 +70,13 @@ def build_month_report(month: str, entries: list[Entry], members: dict[int, Memb
     wb.save(out_path)
 
 
-def _add_photo(ws, path: Path, row: int) -> None:
+def _add_photo(ws, image: bytes, row: int) -> None:
     try:
-        with Image.open(path) as im:
+        with Image.open(io.BytesIO(image)) as im:
             im.thumbnail((THUMB_PX * 2, THUMB_PX))
             buf = io.BytesIO()
             im.convert("RGB").save(buf, "JPEG")
     except OSError:
-        return  # ảnh mất hoặc hỏng: để trống ô
+        return  # ảnh hỏng: để trống ô
     ws.add_image(XlImage(io.BytesIO(buf.getvalue())), f"{get_column_letter(PHOTO_COL)}{row}")
     ws.row_dimensions[row].height = THUMB_PX * 0.75  # px -> point

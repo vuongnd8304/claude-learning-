@@ -1,12 +1,10 @@
-import uuid
-
 from telegram import Update
 from telegram.constants import ChatAction, ChatType
 from telegram.error import TelegramError
 from telegram.ext import (BaseHandler, CallbackQueryHandler, CommandHandler, ConversationHandler,
                           MessageHandler, TypeHandler, filters)
 
-from .common import (Ctx, back_to_group, can_modify, delete_entry, deps, end_flow, entry_keyboard, flow_action,
+from .common import (TG_PHOTO, Ctx, back_to_group, can_modify, delete_entry, deps, end_flow, entry_keyboard, flow_action,
                      flow_keyboard, one_line, open_private, post_entry, render_entry, require_member, resolve_payer)
 from .dates import parse_day, today_vn
 from .models import CATEGORIES, Member
@@ -79,8 +77,8 @@ async def on_photo(update: Update, context: Ctx) -> int:
     state = context.user_data["chi"]
     await msg.chat.send_action(ChatAction.TYPING)
     image = bytes(await (await msg.photo[-1].get_file()).download_as_bytearray())
-    state["photo_path"] = f"photos/{uuid.uuid4().hex}.jpg"
-    (cfg.data_dir / state["photo_path"]).write_bytes(image)
+    # Ảnh để Telegram giữ hộ (chỉ lưu mã file_id): chạy trên Render ổ đĩa bị xoá mỗi lần khởi động lại.
+    state["photo_path"] = TG_PHOTO + msg.photo[-1].file_id
     total = await read_total(image, cfg.gemini_api_key, cfg.gemini_model)
     if total is None:
         await msg.reply_text("Không đọc được số tiền, bạn gõ số giúp")

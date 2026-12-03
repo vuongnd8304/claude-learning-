@@ -1,4 +1,6 @@
+import asyncio
 import logging
+import signal
 from datetime import time
 from warnings import filterwarnings
 
@@ -60,7 +62,7 @@ def main() -> None:
     logging.getLogger("httpx").setLevel(logging.WARNING)  # không log từng lượt polling
     cfg = load_config()
     app = Application.builder().token(cfg.bot_token).post_init(set_commands).build()
-    app.bot_data.update(cfg=cfg, db=Db(cfg.data_dir / "bot.db"))
+    app.bot_data.update(cfg=cfg, db=Db(cfg.db_target))
     grp = group_filter(cfg)
     # Luồng theo dõi theo từng người (per_user), không theo từng tin: cố ý, bỏ cảnh báo per_message.
     filterwarnings("ignore", message=".*per_message.*", category=PTBUserWarning)
@@ -89,7 +91,50 @@ def main() -> None:
     if cfg.chores_sheet_url and cfg.group_id:
         app.job_queue.run_daily(job_chores, time=time(6, 0, tzinfo=VN), data=0)  # sáng: lịch hôm nay
         app.job_queue.run_daily(job_chores, time=time(23, 0, tzinfo=VN), data=1)  # tối: lịch ngày mai
-    app.run_polling(allowed_updates=Update.ALL_TYPES)
+    if cfg.webhook_url:
+        asyncio.run(run_webhook(app, cfg))  # Render: Telegram gửi tin tới địa chỉ web của bot
+    else:
+        app.run_polling(allowed_updates=Update.ALL_TYPES)  # trên máy: bot tự hỏi Telegram (tự huỷ webhook cũ)
+
+
+async def run_webhook(app: Application, cfg: Config) -> None:
+    """Máy chủ web nhỏ: POST /telegram nhận tin từ Telegram; GET / trả "ok" cho cron-job.org ping giữ bot thức."""
+    import json
+
+    from tornado.httpserver import HTTPServer
+    from tornado.web import Application as WebApp, RequestHandler
+
+    class Health(RequestHandler):
+        def get(self) -> None:
+            self.write("ok")
+
+        def head(self) -> None:
+            pass
+
+    class Hook(RequestHandler):
+        async def post(self) -> None:
+            if self.request.headers.get("X-Telegram-Bot-Api-Secret-Token") != cfg.webhook_secret:
+                self.set_status(403)
+                return
+            await app.update_queue.put(Update.de_json(json.loads(self.request.body), app.bot))
+
+    server = HTTPServer(WebApp([(r"/", Health), (r"/telegram", Hook)]))
+    server.listen(cfg.port, address="0.0.0.0")  # mở cổng ngay để Render thấy dịch vụ đã chạy
+    stop = asyncio.Event()
+    for sig in (signal.SIGTERM, signal.SIGINT):  # Render gửi SIGTERM khi dừng/triển khai lại
+        try:
+            asyncio.get_running_loop().add_signal_handler(sig, stop.set)
+        except NotImplementedError:
+            pass  # Windows không hỗ trợ; chỉ chạy webhook trên Linux
+    async with app:
+        await set_commands(app)
+        await app.bot.set_webhook(f"{cfg.webhook_url}/telegram", secret_token=cfg.webhook_secret,
+                                  allowed_updates=Update.ALL_TYPES)
+        await app.start()  # chạy cả các việc hẹn giờ (6h, 23h, sao lưu Chủ nhật)
+        log.info("Bot chạy kiểu webhook tại %s (cổng %s)", cfg.webhook_url, cfg.port)
+        await stop.wait()
+        await app.stop()
+    server.stop()
 
 
 if __name__ == "__main__":

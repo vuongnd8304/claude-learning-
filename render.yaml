@@ -1,0 +1,29 @@
+# Render Blueprint: Render đọc file này khi bấm New -> Blueprint và chọn repo.
+services:
+  - type: web
+    name: tien-nha-bot
+    runtime: python
+    plan: free
+    region: singapore
+    rootDir: tien-nha-bot
+    buildCommand: pip install -r requirements.txt
+    startCommand: python -m bot.main
+    healthCheckPath: /
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.10
+      - key: TZ
+        value: Asia/Ho_Chi_Minh
+      # Các biến bí mật: Render hỏi giá trị lúc tạo (sync: false = không lưu trong git).
+      - key: BOT_TOKEN
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GROUP_ID
+        sync: false
+      - key: ADMIN_ID
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: CHORES_SHEET_URL
+        sync: false

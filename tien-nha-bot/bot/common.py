@@ -18,6 +18,7 @@ Ctx = ContextTypes.DEFAULT_TYPE
 # Callback data: nút trong luồng "{flow}:{owner_id}:{action}"; nút trên tin đã lưu "e:date:{id}", "e:del:{id}".
 FLOW_BUTTON = r"^(chi|tra):"
 JUMP_TTL = 30  # giây giữ nút "Mở chat với bot" trong nhóm
+TG_PHOTO = "tg:"  # photo_path dạng "tg:<file_id>": ảnh nằm trên Telegram, không lưu trên ổ đĩa
 
 
 def deps(context: Ctx) -> tuple[Config, Db]:

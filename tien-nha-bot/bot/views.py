@@ -5,7 +5,7 @@ from pathlib import Path
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.constants import ChatType
 
-from .common import Ctx, delete_entry, deps, require_member
+from .common import TG_PHOTO, Ctx, delete_entry, deps, require_member
 from .dates import month_label, month_of, parse_month, today_vn
 from .excel import build_month_report
 from .ledger import balances, settle
@@ -89,11 +89,30 @@ async def cmd_baocao(update: Update, context: Ctx) -> None:
     if not entries:
         await update.effective_message.reply_text(f"Tháng {label} chưa có khoản nào")
         return
+    photos = await fetch_photos(context, entries)
     with tempfile.TemporaryDirectory() as tmp:
         out = Path(tmp) / f"{label}.xlsx"
-        build_month_report(month, entries, {m.user_id: m for m in db.members()}, cfg.data_dir, out)
+        build_month_report(month, entries, {m.user_id: m for m in db.members()}, photos, out)
         data = out.read_bytes()
     await update.effective_message.reply_document(data, filename=f"{label}.xlsx")
+
+
+async def fetch_photos(context: Ctx, entries) -> dict[int, bytes]:
+    """Ảnh hoá đơn của các khoản: "tg:<file_id>" tải lại từ Telegram; đường dẫn cũ đọc từ data_dir."""
+    cfg, _ = deps(context)
+    photos: dict[int, bytes] = {}
+    for e in entries:
+        if not e.photo_path:
+            continue
+        try:
+            if e.photo_path.startswith(TG_PHOTO):
+                tg_file = await context.bot.get_file(e.photo_path.removeprefix(TG_PHOTO))
+                photos[e.id] = bytes(await tg_file.download_as_bytearray())
+            elif (cfg.data_dir / e.photo_path).exists():
+                photos[e.id] = (cfg.data_dir / e.photo_path).read_bytes()
+        except Exception:
+            log.warning("Không lấy được ảnh của khoản %s", e.id, exc_info=True)
+    return photos
 
 
 async def cmd_xoathang(update: Update, context: Ctx) -> None:
